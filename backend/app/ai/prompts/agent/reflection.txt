@@ -1,0 +1,40 @@
+Generate a thoughtful productivity reflection for the following period.
+
+User: {user_name}
+Reflection Period: {period_start} to {period_end}
+
+Completed Tasks ({completed_count}):
+{completed_tasks}
+
+Incomplete Tasks ({incomplete_count}):
+{incomplete_tasks}
+
+Work Sessions:
+- Total sessions: {total_sessions}
+- Total hours worked: {total_hours}
+- Average focus score: {avg_focus_score}/10
+- Most productive day: {most_productive_day}
+
+Goals Progress:
+{goals_progress}
+
+Patterns Observed:
+{patterns}
+
+Generate a reflection with this JSON structure:
+{
+  "summary": "2-3 sentence overview of the period",
+  "wins": ["specific achievement 1", "specific achievement 2", "specific achievement 3"],
+  "challenges": ["challenge faced 1", "challenge faced 2"],
+  "patterns": {
+    "positive": ["positive pattern observed"],
+    "negative": ["negative pattern to address"]
+  },
+  "insights": ["actionable insight 1", "actionable insight 2"],
+  "next_period_focus": ["top priority 1", "top priority 2", "top priority 3"],
+  "productivity_score": <integer 1-10>,
+  "momentum": "accelerating | steady | declining",
+  "encouragement": "one personalized, genuine motivational sentence"
+}
+
+Return only the JSON object. No explanation.

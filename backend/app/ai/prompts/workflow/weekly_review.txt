@@ -1,0 +1,49 @@
+Execute the weekly review workflow for the user.
+
+=== INPUTS ===
+
+Review Period: {week_start} to {week_end}
+
+Completed Work:
+{completed_tasks}
+
+Incomplete Work:
+{incomplete_tasks}
+
+Productivity Metrics:
+{productivity_metrics}
+
+Upcoming Deadlines (next 14 days):
+{upcoming_deadlines}
+
+Previous Week's Focus Areas:
+{previous_focus}
+
+=== YOUR TASK ===
+
+Generate a comprehensive weekly review and next-week plan.
+
+Return a JSON object:
+{
+  "week_summary": "2-3 sentence summary of the week",
+  "completion_rate": <float 0.0-1.0>,
+  "productivity_rating": <integer 1-10>,
+  "top_accomplishments": ["accomplishment 1", "accomplishment 2"],
+  "what_went_well": ["observation 1", "observation 2"],
+  "what_to_improve": ["improvement area 1", "improvement area 2"],
+  "next_week_priorities": [
+    {
+      "rank": 1,
+      "task_or_goal": "title",
+      "reason": "why this is the top priority",
+      "estimated_hours": <float>
+    }
+  ],
+  "tasks_to_reschedule": ["task title 1"],
+  "tasks_to_drop_or_delegate": ["task title 1"],
+  "focus_theme_next_week": "one-phrase theme for next week",
+  "energy_forecast": "high | medium | low",
+  "recommended_daily_hours": <float>
+}
+
+Return only the JSON object. No explanation.

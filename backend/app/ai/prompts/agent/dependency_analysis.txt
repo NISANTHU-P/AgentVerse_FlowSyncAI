@@ -1,0 +1,28 @@
+Analyze the following task list and identify all dependencies between tasks.
+
+Tasks:
+{task_list}
+
+For each task, determine:
+1. Which tasks MUST be completed before it can start (hard dependencies)
+2. Which tasks SHOULD be completed before it for best results (soft dependencies)
+3. Which tasks can run in parallel with it
+
+Rules:
+- Only create dependencies that are logically necessary.
+- Avoid creating unnecessary sequential chains — prefer parallelism where safe.
+- Never create circular dependencies.
+- A task cannot depend on itself.
+
+Return a JSON array of dependency objects:
+[
+  {
+    "task_title": "the task that has dependencies",
+    "hard_depends_on": ["title of task that must finish first"],
+    "soft_depends_on": ["title of task that should finish first"],
+    "can_run_parallel_with": ["title of task that can run simultaneously"],
+    "critical_path": <boolean — true if this task is on the critical path>
+  }
+]
+
+Return only the JSON array. No explanation.

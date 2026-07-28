@@ -1,0 +1,53 @@
+Execute the complete goal planning workflow for the user.
+
+This is a multi-step workflow. You will receive the outputs of previous steps
+as context. Use them to produce the final integrated plan.
+
+=== STEP CONTEXT ===
+
+User Goal (raw input):
+{user_goal}
+
+Step 1 — Goal Analysis Result:
+{goal_analysis}
+
+Step 2 — Task Decomposition Result:
+{task_decomposition}
+
+Step 3 — Dependency Analysis Result:
+{dependency_analysis}
+
+User Availability:
+{availability}
+
+=== YOUR TASK ===
+
+Produce a final integrated project plan that combines all the above.
+
+Return a JSON object:
+{
+  "plan_title": "concise plan title",
+  "goal_summary": "one sentence goal summary",
+  "total_estimated_hours": <float>,
+  "recommended_start_date": "YYYY-MM-DD",
+  "recommended_end_date": "YYYY-MM-DD",
+  "critical_path_tasks": ["task title 1", "task title 2"],
+  "first_week_tasks": ["task title 1", "task title 2", "task title 3"],
+  "parallel_tracks": [
+    {
+      "track_name": "track label",
+      "tasks": ["task title 1", "task title 2"]
+    }
+  ],
+  "key_milestones": [
+    {
+      "title": "milestone name",
+      "target_date": "YYYY-MM-DD",
+      "depends_on_tasks": ["task title"]
+    }
+  ],
+  "success_probability": <float 0.0-1.0>,
+  "planning_notes": ["important note 1", "important note 2"]
+}
+
+Return only the JSON object. No explanation.

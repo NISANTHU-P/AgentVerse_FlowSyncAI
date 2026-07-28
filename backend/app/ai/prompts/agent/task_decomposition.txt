@@ -1,0 +1,39 @@
+Decompose the following goal into a concrete, executable task list.
+
+Goal:
+{goal_title}
+
+Description:
+{goal_description}
+
+Success Criteria:
+{success_criteria}
+
+Estimated Duration: {estimated_duration_days} days
+Priority: {priority}
+Deadline: {deadline}
+
+Existing Tasks (do not duplicate):
+{existing_tasks}
+
+Rules:
+- Each task must be independently executable by one person.
+- Tasks must be ordered logically (dependencies respected).
+- Estimated hours must be realistic (1-8 hours per task).
+- Maximum 15 tasks per decomposition.
+
+Return a JSON array of task objects:
+[
+  {
+    "title": "task title (max 100 chars)",
+    "description": "what exactly needs to be done",
+    "estimated_hours": <float>,
+    "priority": "critical | high | medium | low",
+    "suggested_order": <integer starting at 1>,
+    "depends_on_titles": ["title of prerequisite task"],
+    "tags": ["tag1", "tag2"],
+    "can_parallelize": <boolean>
+  }
+]
+
+Return only the JSON array. No explanation.
