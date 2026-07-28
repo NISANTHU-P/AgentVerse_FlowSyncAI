@@ -94,7 +94,11 @@ class PromptLoader:
         return self.load("workflow", name, version)
 
     def exists(self, category: str, name: str, version: str | None = None) -> bool:
-        """Return True if a template file exists for the given key."""
+        """Return True if a template is cached or its file exists on disk."""
+        cache_key = f"{category}/{name}" + (f".{version}" if version else "")
+        entry = self._cache.get(cache_key)
+        if entry and time.monotonic() < entry.expires_at:
+            return True
         try:
             self._resolve_path(category, name, version)
             return True

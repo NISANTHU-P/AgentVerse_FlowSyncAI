@@ -19,6 +19,7 @@ Responsibilities:
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from app.ai.memory.conversation_memory import ConversationMemory
@@ -76,18 +77,21 @@ class MemoryManager:
     # ── Conversation Memory ───────────────────────────────────────────────────
 
     def remember_user(self, content: str, metadata: dict | None = None) -> ConversationTurn:
-        logger.debug("Memory[conversation] user | session=%s", self._session_id)
+        if logger.isEnabledFor(logging.DEBUG):
+            logger.debug("Memory[conversation] user | session=%s", self._session_id)
         return self._conversation.add_user(content, metadata)
 
     def remember_assistant(self, content: str, metadata: dict | None = None) -> ConversationTurn:
-        logger.debug("Memory[conversation] assistant | session=%s", self._session_id)
+        if logger.isEnabledFor(logging.DEBUG):
+            logger.debug("Memory[conversation] assistant | session=%s", self._session_id)
         return self._conversation.add_assistant(content, metadata)
 
     def remember_system(self, content: str) -> ConversationTurn:
         return self._conversation.add_system(content)
 
     def remember_tool_result(self, tool_name: str, result: str) -> ConversationTurn:
-        logger.debug("Memory[conversation] tool=%s | session=%s", tool_name, self._session_id)
+        if logger.isEnabledFor(logging.DEBUG):
+            logger.debug("Memory[conversation] tool=%s | session=%s", tool_name, self._session_id)
         return self._conversation.add_tool_result(tool_name, result)
 
     def get_conversation_history(self, max_turns: int | None = None) -> str:
@@ -109,11 +113,13 @@ class MemoryManager:
         ttl: int | None = None,
         tags: list[str] | None = None,
     ) -> MemoryEntry:
-        logger.debug("Memory[working] set | agent=%s | key=%s", self._agent_name, key)
+        if logger.isEnabledFor(logging.DEBUG):
+            logger.debug("Memory[working] set | agent=%s | key=%s", self._agent_name, key)
         return self._working.set(key, value, ttl=ttl, tags=tags)
 
     def recall_working(self, key: str, default: Any = None) -> Any:
-        logger.debug("Memory[working] get | agent=%s | key=%s", self._agent_name, key)
+        if logger.isEnabledFor(logging.DEBUG):
+            logger.debug("Memory[working] get | agent=%s | key=%s", self._agent_name, key)
         return self._working.get(key, default)
 
     def has_working(self, key: str) -> bool:

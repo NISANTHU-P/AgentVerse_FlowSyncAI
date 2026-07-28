@@ -67,6 +67,8 @@ class ToolRegistry:
 
     def register(self, tool: BaseTool) -> None:
         """Register a tool instance. Overwrites existing registration on refresh."""
+        # Single lock acquisition — consistent with register_many.
+        # Logging outside the lock to avoid holding it during I/O.
         with self._lock:
             self._tools[tool.name] = tool
         logger.debug("Tool registered: %s (category=%s)", tool.name, tool.category)
@@ -76,7 +78,8 @@ class ToolRegistry:
         with self._lock:
             for tool in tools:
                 self._tools[tool.name] = tool
-                logger.debug("Tool registered: %s (category=%s)", tool.name, tool.category)
+        for tool in tools:
+            logger.debug("Tool registered: %s (category=%s)", tool.name, tool.category)
 
     def unregister(self, name: str) -> bool:
         """Remove a tool by name. Returns True if it existed."""
@@ -108,10 +111,8 @@ class ToolRegistry:
         """Return a tool by name or raise ToolNotFoundError."""
         tool = self._tools.get(name)
         if tool is None:
-            raise ToolNotFoundError(
-                f"Tool '{name}' is not registered. "
-                f"Available: {list(self._tools.keys())}"
-            )
+            logger.debug("Tool not found: %r | available: %s", name, list(self._tools.keys()))
+            raise ToolNotFoundError(f"Tool '{name}' is not registered.")
         return tool
 
     def has(self, name: str) -> bool:

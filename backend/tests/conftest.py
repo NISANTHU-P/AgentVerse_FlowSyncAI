@@ -228,30 +228,46 @@ def make_mock_agent_class(
     """
     Return a concrete BaseAgent subclass whose execute() either succeeds,
     fails, or raises, depending on the parameters.
+
+    Uses type() to build the class dynamically so that agent_type, succeed,
+    and raise_exc are captured correctly — Python class bodies do not form
+    closures over enclosing function locals.
     """
     from app.agents.base.base_agent import BaseAgent
 
-    class _MockAgent(BaseAgent):
-        _agent_type = agent_type
-        agent_type = agent_type
-        description = "Test agent"
-        timeout = 5.0
-
-        async def execute(self, context: AgentContext) -> AgentResult:
-            if raise_exc is not None:
-                raise raise_exc
-            if succeed:
-                return AgentResult.success_result(
-                    agent_name=self.agent_type,
-                    message="Mock success",
-                    data={"mock": True},
-                )
-            return AgentResult.failure_result(
-                agent_name=self.agent_type,
-                message="Mock failure",
-                errors=["Mock failure"],
+    # Capture all closure variables as defaults on the execute method so
+    # they are bound at class-creation time, not looked up at call time.
+    async def _execute(
+        self,
+        context: AgentContext,
+        _succeed: bool = succeed,
+        _raise_exc: Exception | None = raise_exc,
+        _agent_type: AgentType = agent_type,
+    ) -> AgentResult:
+        if _raise_exc is not None:
+            raise _raise_exc
+        if _succeed:
+            return AgentResult.success_result(
+                agent_name=_agent_type,
+                message="Mock success",
+                data={"mock": True},
             )
+        return AgentResult.failure_result(
+            agent_name=_agent_type,
+            message="Mock failure",
+            errors=["Mock failure"],
+        )
 
+    _MockAgent = type(
+        "_MockAgent",
+        (BaseAgent,),
+        {
+            "agent_type": agent_type,
+            "description": "Test agent",
+            "timeout": 5.0,
+            "execute": _execute,
+        },
+    )
     return _MockAgent
 
 

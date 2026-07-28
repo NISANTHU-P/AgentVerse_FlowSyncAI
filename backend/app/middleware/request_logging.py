@@ -17,11 +17,13 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
     """
 
     async def dispatch(self, request: Request, call_next) -> Response:
-        request_id = str(uuid.uuid4())
-        request.state.request_id = request_id
-
         start_time = time.perf_counter()
         response: Response | None = None
+        skip = request.url.path in _SKIP_PATHS
+
+        # Defer UUID generation — skipped paths never need a request ID
+        request_id = str(uuid.uuid4()) if not skip else ""
+        request.state.request_id = request_id
 
         try:
             response = await call_next(request)
@@ -40,7 +42,7 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
             duration_ms = (time.perf_counter() - start_time) * 1000
             status_code = response.status_code if response else 500
 
-            if request.url.path not in _SKIP_PATHS:
+            if not skip:
                 logger.info(
                     "request_id=%s | %s %s | status=%d | %.2fms",
                     request_id,
@@ -50,6 +52,6 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
                     duration_ms,
                 )
 
-            if response:
+            if response and request_id:
                 response.headers["X-Request-ID"] = request_id
                 response.headers["X-Response-Time"] = f"{duration_ms:.2f}ms"

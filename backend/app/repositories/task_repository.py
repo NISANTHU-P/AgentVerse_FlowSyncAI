@@ -64,6 +64,7 @@ class TaskRepository:
         project_id: str | None = None,
         goal_id: str | None = None,
         status: str | None = None,
+        offset: int = 0,
         limit: int = 50,
     ) -> tuple[list[Task], int]:
         """Cross-goal task fetch scoped to a user via goal → project join."""
@@ -89,6 +90,7 @@ class TaskRepository:
             .join(Project, Goal.project_id == Project.id)
             .where(and_(*conditions))
             .order_by(Task.created_at.desc())
+            .offset(offset)
             .limit(limit)
         )
         return list(items_result.scalars().all()), total
@@ -119,7 +121,8 @@ class TaskRepository:
         )
         total = count_result.scalar_one()
 
-        sort_col = getattr(Task, sort_by, Task.created_at)
+        _SORTABLE = {"created_at", "updated_at", "title", "status", "priority", "start_time", "end_time", "estimated_hours"}
+        sort_col = getattr(Task, sort_by if sort_by in _SORTABLE else "created_at")
         order_expr = sort_col.desc() if sort_order == "desc" else sort_col.asc()
 
         items_result = await self._db.execute(

@@ -173,7 +173,12 @@ class WorkingMemory:
         return f"{self._agent_name}:{key}"
 
     def _evict_expired(self) -> None:
-        expired = [k for k, e in self._store.items() if e.is_expired]
+        # Avoid building an intermediate list when nothing is expired (common case)
+        now = time.time()
+        expired = [
+            k for k, e in self._store.items()
+            if e.expires_at is not None and now > e.expires_at
+        ]
         for k in expired:
             del self._store[k]
 

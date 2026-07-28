@@ -11,11 +11,11 @@ Business rules enforced here:
 
 from __future__ import annotations
 
+from sqlalchemy import update as sa_update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.repositories.goal_repository import GoalRepository
 from app.repositories.project_repository import ProjectRepository
-from app.repositories.task_repository import TaskRepository
 from app.schemas.goal import GoalCreate, GoalUpdate, GoalResponse, GoalListParams
 from app.schemas.pagination import PaginatedResponse
 from app.core.exceptions import NotFoundException, ForbiddenException, ConflictException
@@ -29,7 +29,6 @@ class GoalService:
     def __init__(self, db: AsyncSession) -> None:
         self._repo         = GoalRepository(db)
         self._project_repo = ProjectRepository(db)
-        self._task_repo    = TaskRepository(db)
 
     # ── Ownership Guard ───────────────────────────────────────────────────────
 
@@ -153,16 +152,23 @@ class GoalService:
         Business rule: deleting a goal cancels its tasks but does NOT delete them.
         Tasks retain their history (work sessions, progress logs) for analytics.
         """
+        from app.models.task import Task
+
         await self._assert_project_owned(project_id, user_id)
         goal = await self._repo.get_by_id_and_project(goal_id, project_id)
         if not goal:
             raise NotFoundException("Goal", goal_id)
 
-        # Cancel all tasks under this goal before deleting
-        tasks, _ = await self._task_repo.list_by_goal(goal_id, limit=1000)
-        for task in tasks:
-            if task.status not in ("completed", "cancelled"):
-                await self._task_repo.update(task.id, {"status": "cancelled"})
+        # Cancel all non-terminal tasks in a single bulk UPDATE.
+        result = await self._repo._db.execute(
+            sa_update(Task)
+            .where(
+                Task.goal_id == goal_id,
+                Task.status.notin_(["completed", "cancelled"]),
+            )
+            .values(status="cancelled")
+        )
+        cancelled_count = result.rowcount
 
         await self._repo.delete(goal_id)
-        logger.info("Deleted goal id=%s, cancelled %d tasks", goal_id, len(tasks))
+        logger.info("Deleted goal id=%s, cancelled %d tasks", goal_id, cancelled_count)

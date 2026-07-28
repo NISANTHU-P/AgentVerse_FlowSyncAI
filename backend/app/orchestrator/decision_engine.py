@@ -177,9 +177,13 @@ class DecisionEngine:
             return decision.plan
 
         plan = decision.plan
+        # Build the existing-agent set once (O(N)) instead of calling
+        # plan.all_agents() inside the loop (O(N×M)).
+        existing: set[AgentType] = set(plan.all_agents())
         for next_agent in result.next_agents:
-            if next_agent not in plan.all_agents():
+            if next_agent not in existing:
                 plan.insert_agent(next_agent, after=agent_type, optional=True)
+                existing.add(next_agent)
                 logger.info(
                     "Dynamic plan update | inserted agent=%s after=%s",
                     next_agent.value, agent_type.value,
@@ -207,11 +211,16 @@ class DecisionEngine:
 
         if decision.is_critical(agent_type):
             if decision.fallback_strategy == FallbackStrategy.ABORT_ON_CRITICAL:
-                logger.warning(
-                    "Critical agent failed | agent=%s | forcing ABORT",
-                    agent_type_value,
-                )
-                return RecoveryAction.ABORT
+                # Only force ABORT when the failure is permanent (retry exhausted
+                # or the failure handler already decided not to retry).
+                # If the handler recommends RETRY, honour it — the agent gets
+                # its retry attempts before we abort.
+                if analysis.recovery_action != RecoveryAction.RETRY:
+                    logger.warning(
+                        "Critical agent failed | agent=%s | forcing ABORT",
+                        agent_type_value,
+                    )
+                    return RecoveryAction.ABORT
 
         if decision.is_optional(agent_type):
             if analysis.recovery_action == RecoveryAction.ABORT:
@@ -238,15 +247,21 @@ class DecisionEngine:
         Falls back to the synchronous decide() if the LLM call fails.
         """
         try:
+            # Sanitise user-controlled input before embedding in the prompt.
+            from app.utils.helpers import sanitize_string
+            safe_intent  = sanitize_string(intent)[:500]
+            safe_agents  = selection.agent_names()
+            safe_context = str({k: str(v)[:100] for k, v in context_hints.items()})[:300]
+
             prompt = (
                 f"You are an AI orchestration engine. Given the following intent "
                 f"and selected agents, determine:\n"
                 f"1. Which agents are critical (failure aborts the run)?\n"
                 f"2. Which agents are optional (failure degrades gracefully)?\n"
                 f"3. What is the best fallback strategy?\n\n"
-                f"Intent: {intent}\n"
-                f"Selected agents: {selection.agent_names()}\n"
-                f"Context: {context_hints}\n\n"
+                f"<user_intent>{safe_intent}</user_intent>\n"
+                f"Selected agents: {safe_agents}\n"
+                f"<context>{safe_context}</context>\n\n"
                 f"Return JSON: {{\n"
                 f'  "critical_agents": ["agent_name", ...],\n'
                 f'  "optional_agents": ["agent_name", ...],\n'

@@ -63,7 +63,8 @@ class GoalRepository:
         )
         total = count_result.scalar_one()
 
-        sort_col = getattr(Goal, sort_by, Goal.created_at)
+        _SORTABLE = {"created_at", "updated_at", "title", "status", "priority", "deadline"}
+        sort_col = getattr(Goal, sort_by if sort_by in _SORTABLE else "created_at")
         order_expr = sort_col.desc() if sort_order == "desc" else sort_col.asc()
 
         items_result = await self._db.execute(

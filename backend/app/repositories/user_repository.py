@@ -19,6 +19,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.user import User
+from app.models.revoked_token import RevokedToken
 from app.core.logging import get_logger
 
 logger = get_logger(__name__)
@@ -31,6 +32,13 @@ class UserRepository:
         self._db = db
 
     # ── Read Operations ───────────────────────────────────────────────────────
+
+    async def is_jti_revoked(self, jti: str) -> bool:
+        """Return True if the given JWT ID has been revoked."""
+        result = await self._db.execute(
+            select(RevokedToken.jti).where(RevokedToken.jti == jti)
+        )
+        return result.scalar_one_or_none() is not None
 
     async def get_by_id(self, user_id: str) -> User | None:
         """Fetch a user by primary key. Returns None if not found."""
@@ -85,7 +93,7 @@ class UserRepository:
         self._db.add(user)
         await self._db.flush()
         await self._db.refresh(user)
-        logger.info("Created user id=%s email=%s", user.id, user.email)
+        logger.info("Created user id=%s", user.id)
         return user
 
     async def update_profile(

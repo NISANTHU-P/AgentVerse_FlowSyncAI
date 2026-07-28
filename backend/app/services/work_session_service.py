@@ -13,6 +13,7 @@ Business rules:
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.repositories.work_session_repository import WorkSessionRepository
@@ -99,11 +100,17 @@ class WorkSessionService:
             )
 
         now = datetime.now(tz=timezone.utc)
-        session = await self._repo.create(
-            user_id=user_id,
-            task_id=payload.task_id,
-            start_time=now,
-        )
+        try:
+            session = await self._repo.create(
+                user_id=user_id,
+                task_id=payload.task_id,
+                start_time=now,
+            )
+        except IntegrityError:
+            raise ConflictException(
+                "You already have an active work session. "
+                "End it before starting a new one."
+            )
 
         # Auto-transition task to in_progress if it was pending
         if task.status == "pending":
@@ -187,27 +194,42 @@ class WorkSessionService:
         user_id,
         period_days: int = 7,
     ) -> dict:
-        """Aggregate productivity stats for AI agents."""
-        from datetime import timedelta, timezone
+        """Aggregate productivity stats for AI agents — computed in the DB."""
+        from datetime import timedelta
+        from sqlalchemy import select, func, and_
+        from app.models.work_session import WorkSession
+
         end = datetime.now(tz=timezone.utc)
         start = end - timedelta(days=period_days)
-        items, total = await self._repo.list_for_user(
-            user_id=str(user_id),
-            from_date=start,
-            to_date=end,
-            limit=500,
+
+        row = await self._repo._db.execute(
+            select(
+                func.count(WorkSession.id).label("total_sessions"),
+                func.coalesce(
+                    func.sum(
+                        func.extract("epoch", WorkSession.end_time - WorkSession.start_time) / 3600
+                    ), 0
+                ).label("total_hours"),
+                func.coalesce(
+                    func.avg(
+                        func.extract("epoch", WorkSession.end_time - WorkSession.start_time) / 3600
+                    ), 0
+                ).label("avg_session_hours"),
+                func.coalesce(func.avg(WorkSession.focus_score), 0).label("avg_focus_score"),
+            ).where(
+                and_(
+                    WorkSession.user_id == str(user_id),
+                    WorkSession.start_time >= start,
+                    WorkSession.start_time <= end,
+                    WorkSession.end_time.isnot(None),
+                )
+            )
         )
-        durations = [
-            round((s.end_time - s.start_time).total_seconds() / 3600, 2)
-            for s in items
-            if s.end_time and s.start_time
-        ]
+        r = row.one()
         return {
             "period_days": period_days,
-            "total_sessions": total,
-            "total_hours": round(sum(durations), 2),
-            "avg_session_hours": round(sum(durations) / len(durations), 2) if durations else 0.0,
-            "avg_focus_score": round(
-                sum(s.focus_score or 0 for s in items) / len(items), 2
-            ) if items else 0.0,
+            "total_sessions": r.total_sessions,
+            "total_hours": round(float(r.total_hours), 2),
+            "avg_session_hours": round(float(r.avg_session_hours), 2),
+            "avg_focus_score": round(float(r.avg_focus_score), 2),
         }

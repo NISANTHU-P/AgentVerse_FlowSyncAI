@@ -9,7 +9,7 @@ All values are overridable via environment variables — no hardcoded secrets.
 
 from __future__ import annotations
 
-from functools import lru_cache
+from functools import lru_cache, cached_property
 from typing import Literal
 
 from pydantic import Field, field_validator
@@ -76,6 +76,18 @@ class AISettings(BaseSettings):
     log_prompts: bool = Field(default=False)   # set True in dev only
     log_responses: bool = Field(default=False)
     log_token_usage: bool = Field(default=True)
+    environment: str = Field(default="development")
+
+    @field_validator("log_prompts", "log_responses", mode="before")
+    @classmethod
+    def _block_logging_in_production(cls, v: bool, info) -> bool:
+        # info.data is populated for fields validated after 'environment'.
+        # We re-read the env var directly to avoid field-ordering dependency.
+        import os
+        env = os.environ.get("ENVIRONMENT", "development").lower()
+        if env in {"production", "staging"} and v:
+            return False
+        return v
 
     @field_validator("gemini_model", "gemini_flash_model")
     @classmethod
@@ -84,9 +96,9 @@ class AISettings(BaseSettings):
             raise ValueError(f"Model name must start with 'gemini', got: {v!r}")
         return v
 
-    @property
+    @cached_property
     def safety_settings(self) -> list[dict]:
-        """Return Gemini-compatible safety settings list."""
+        """Return Gemini-compatible safety settings list. Computed once and cached."""
         from google.generativeai.types import HarmCategory, HarmBlockThreshold
 
         _map = {

@@ -34,6 +34,28 @@ async def lifespan(app: FastAPI):
     db_ok = await check_db_connection()
     if db_ok:
         logger.info("Database connection established.")
+        # Purge expired revoked tokens at startup to keep the table bounded.
+        # Tokens past their natural expiry can never be presented again, so
+        # their revocation records are no longer needed.
+        try:
+            from app.database.session import SessionLocal
+            from app.models.revoked_token import RevokedToken
+            from sqlalchemy import delete
+            from datetime import datetime, timezone
+            async with SessionLocal() as session:
+                result = await session.execute(
+                    delete(RevokedToken).where(
+                        RevokedToken.expires_at < datetime.now(tz=timezone.utc)
+                    )
+                )
+                await session.commit()
+                if result.rowcount:
+                    logger.info(
+                        "Purged %d expired revoked token(s) at startup.",
+                        result.rowcount,
+                    )
+        except Exception as exc:
+            logger.warning("Revoked token cleanup failed (non-fatal): %s", exc)
     else:
         logger.warning("Database is unreachable at startup — check DATABASE_URL.")
 

@@ -19,7 +19,7 @@ Design:
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+import time
 from typing import Any
 
 from app.workflow.workflow_context import WorkflowContext
@@ -29,10 +29,6 @@ from app.agents.base.agent_types import AgentType
 from app.core.logging import get_logger
 
 logger = get_logger(__name__)
-
-
-def _utc_now() -> datetime:
-    return datetime.now(tz=timezone.utc)
 
 
 class OrchestratorContextManager:
@@ -53,10 +49,10 @@ class OrchestratorContextManager:
     ) -> None:
         self._context = context
         self._orchestration_id = orchestration_id
-        # Scratch space for orchestrator-level intermediate values
         self._scratch: dict[str, Any] = {}
-        # Ordered log of all mutations: (timestamp, key, description)
+        # Bounded mutation log — keeps only the last 200 entries
         self._mutation_log: list[tuple[str, str, str]] = []
+        self._MUTATION_LOG_LIMIT = 200
 
         logger.debug(
             "OrchestratorContextManager created | orchestration=%s | workflow=%s",
@@ -199,7 +195,10 @@ class OrchestratorContextManager:
     # ── Private ───────────────────────────────────────────────────────────────
 
     def _log_mutation(self, key: str, description: str) -> None:
-        self._mutation_log.append((_utc_now().isoformat(), key, description))
+        if len(self._mutation_log) >= self._MUTATION_LOG_LIMIT:
+            # Drop the oldest entry to keep the list bounded
+            self._mutation_log.pop(0)
+        self._mutation_log.append((str(time.time()), key, description))
 
     def __repr__(self) -> str:
         return (

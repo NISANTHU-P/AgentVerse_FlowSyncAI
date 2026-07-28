@@ -338,7 +338,8 @@ class BaseAgent(ABC):
                 status=result.status.value,
             )
             self.db.add(log)  # type: ignore[union-attr]
-            await self.db.flush()  # type: ignore[union-attr]
+            # No flush here — the session is committed by get_db() at request end,
+            # which batches all AgentLog inserts into a single round-trip.
         except Exception as exc:
             self._logger.error("Failed to persist AgentLog: %s", exc)
 

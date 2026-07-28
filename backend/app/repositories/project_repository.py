@@ -69,8 +69,9 @@ class ProjectRepository:
         )
         total = count_result.scalar_one()
 
-        # Sorting
-        sort_col = getattr(Project, sort_by, Project.created_at)
+        # Sorting — allowlist prevents relationship attributes being used as ORDER BY
+        _SORTABLE = {"created_at", "updated_at", "title", "status", "deadline"}
+        sort_col = getattr(Project, sort_by if sort_by in _SORTABLE else "created_at")
         order_expr = sort_col.desc() if sort_order == "desc" else sort_col.asc()
 
         items_result = await self._db.execute(

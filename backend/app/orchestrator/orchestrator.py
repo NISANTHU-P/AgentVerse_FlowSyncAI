@@ -711,15 +711,20 @@ class Orchestrator:
         for agent_type in step_agents:
             exec_manager.record_start(agent_type, attempt=1)
 
-        # All parallel agents in the same step share the same context scope
-        agent_context = ctx_manager.build_agent_context(step_agents[0])
+        # Each parallel agent gets its own scoped context (correct agent_type metadata)
+        tasks = [
+            dispatcher.dispatch(
+                agent_type=agent_type,
+                context=ctx_manager.build_agent_context(agent_type),
+                orchestration_id=orchestration_id,
+                attempt=1,
+                emit=self._emit,
+            )
+            for agent_type in step_agents
+        ]
 
-        results = await dispatcher.dispatch_parallel(
-            agent_types=step_agents,
-            context=agent_context,
-            orchestration_id=orchestration_id,
-            emit=self._emit,
-        )
+        results_list: list[AgentResult] = await asyncio.gather(*tasks)
+        results = dict(zip(step_agents, results_list))
 
         for agent_type, result in results.items():
             if result.success:

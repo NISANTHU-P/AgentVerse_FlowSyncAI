@@ -172,11 +172,18 @@ class InMemoryWorkflowHistoryStore(WorkflowHistoryStore):
     """
 
     def __init__(self) -> None:
-        # workflow_id → entry
+        # workflow_id → entry (primary store)
         self._store: dict[str, WorkflowHistoryEntry] = {}
+        # user_id → list[workflow_id] (secondary index for O(1) user lookups)
+        self._user_index: dict[str, list[str]] = {}
 
     async def save(self, entry: WorkflowHistoryEntry) -> None:
         self._store[entry.workflow_id] = entry
+        # Maintain secondary index
+        if entry.user_id not in self._user_index:
+            self._user_index[entry.user_id] = []
+        if entry.workflow_id not in self._user_index[entry.user_id]:
+            self._user_index[entry.user_id].append(entry.workflow_id)
         logger.debug(
             "WorkflowHistory saved | id=%s | name=%s | status=%s",
             entry.workflow_id, entry.workflow_name, entry.status.value,
@@ -193,13 +200,16 @@ class InMemoryWorkflowHistoryStore(WorkflowHistoryStore):
         limit: int = 20,
         offset: int = 0,
     ) -> list[WorkflowHistoryEntry]:
+        # Use secondary index: only iterate this user's entries, not all entries.
+        # _user_index is append-only so iterating in reverse gives newest-first
+        # without an O(N log N) sort.
+        user_ids = self._user_index.get(user_id, [])
         results = [
-            e for e in self._store.values()
-            if e.user_id == user_id
+            e for wid in reversed(user_ids)
+            if (e := self._store.get(wid)) is not None
             and (workflow_name is None or e.workflow_name == workflow_name)
             and (status is None or e.status == status)
         ]
-        results.sort(key=lambda e: e.started_at, reverse=True)
         return results[offset: offset + limit]
 
     async def count_for_user(
@@ -208,18 +218,26 @@ class InMemoryWorkflowHistoryStore(WorkflowHistoryStore):
         workflow_name: str | None = None,
         status: WorkflowStatus | None = None,
     ) -> int:
+        user_ids = self._user_index.get(user_id, [])
         return sum(
-            1 for e in self._store.values()
-            if e.user_id == user_id
+            1 for wid in user_ids
+            if (e := self._store.get(wid)) is not None
             and (workflow_name is None or e.workflow_name == workflow_name)
             and (status is None or e.status == status)
         )
 
     async def delete(self, workflow_id: str) -> bool:
-        if workflow_id in self._store:
-            del self._store[workflow_id]
-            return True
-        return False
+        entry = self._store.pop(workflow_id, None)
+        if entry is None:
+            return False
+        # Remove from secondary index
+        user_entries = self._user_index.get(entry.user_id)
+        if user_entries is not None:
+            try:
+                user_entries.remove(workflow_id)
+            except ValueError:
+                pass
+        return True
 
     @property
     def size(self) -> int:

@@ -29,9 +29,17 @@ class Settings(BaseSettings):
     database_max_overflow: int = Field(default=20)
 
     # ── Security ──────────────────────────────────────────────────────────────
-    secret_key: str = Field(..., min_length=32)
-    jwt_secret: str = Field(..., min_length=32)
+    secret_key: str = Field(..., min_length=64)
+    jwt_secret: str = Field(..., min_length=64)
     jwt_algorithm: str = Field(default="HS256")
+
+    @field_validator("jwt_algorithm")
+    @classmethod
+    def validate_jwt_algorithm(cls, v: str) -> str:
+        allowed = {"HS256", "HS384", "HS512"}
+        if v not in allowed:
+            raise ValueError(f"jwt_algorithm must be one of {allowed}")
+        return v
     access_token_expire_minutes: int = Field(default=30)
     refresh_token_expire_days: int = Field(default=7)
 

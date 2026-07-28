@@ -106,6 +106,23 @@ class WorkflowEngine:
         self._history_store = history_store or InMemoryWorkflowHistoryStore()
         self._checkpoint_manager = checkpoint_manager or InMemoryCheckpointManager()
 
+        # Warn operators when in-memory backends are active so they know
+        # to swap to persistent backends before horizontal scaling.
+        if isinstance(self._history_store, InMemoryWorkflowHistoryStore):
+            logger.warning(
+                "WorkflowEngine: using InMemoryWorkflowHistoryStore — "
+                "workflow history will be lost on restart and is NOT shared "
+                "across multiple instances. Replace with a persistent store "
+                "before horizontal scaling."
+            )
+        if isinstance(self._checkpoint_manager, InMemoryCheckpointManager):
+            logger.warning(
+                "WorkflowEngine: using InMemoryCheckpointManager — "
+                "checkpoints will be lost on restart and are NOT shared "
+                "across multiple instances. Replace with Redis or PostgreSQL "
+                "before horizontal scaling."
+            )
+
         # workflow_id → asyncio.Task (for cancellation)
         self._active_runs: dict[str, asyncio.Task] = {}
 
@@ -226,6 +243,8 @@ class WorkflowEngine:
             )
             self._emit(cancelled_event, tracker)
             await self._persist_history(state, context, tracker)
+            # Free checkpoint memory for cancelled runs
+            await self._checkpoint_manager.delete_all(state.workflow_id)
             raise WorkflowCancelledError(state.workflow_id)
 
         except WorkflowTimeoutError:
@@ -241,6 +260,8 @@ class WorkflowEngine:
             )
             self._emit(failed_event, tracker)
             await self._persist_history(state, context, tracker)
+            # Free checkpoint memory for timed-out runs
+            await self._checkpoint_manager.delete_all(state.workflow_id)
             raise
 
         except Exception as exc:
@@ -257,6 +278,8 @@ class WorkflowEngine:
             )
             self._emit(failed_event, tracker)
             await self._persist_history(state, context, tracker)
+            # Free checkpoint memory for failed runs (recovery is no longer possible)
+            await self._checkpoint_manager.delete_all(state.workflow_id)
             logger.error(
                 "Workflow failed | name=%s | id=%s | error=%s",
                 workflow_name, state.workflow_id, exc,
@@ -444,15 +467,17 @@ class WorkflowEngine:
             state.retry_counts = updated.retry_counts
 
         if "workflow_context" in final_state:
-            updated_ctx = WorkflowContext.model_validate(
-                final_state["workflow_context"]
+            updated_ctx = WorkflowContext.model_construct(
+                **{k: v for k, v in final_state["workflow_context"].items()
+                   if k in ("agent_outputs", "total_llm_calls", "total_input_tokens",
+                            "total_output_tokens", "total_tool_calls", "total_cost_usd")}
             )
-            context.agent_outputs = updated_ctx.agent_outputs
-            context.total_llm_calls = updated_ctx.total_llm_calls
-            context.total_input_tokens = updated_ctx.total_input_tokens
-            context.total_output_tokens = updated_ctx.total_output_tokens
-            context.total_tool_calls = updated_ctx.total_tool_calls
-            context.total_cost_usd = updated_ctx.total_cost_usd
+            context.agent_outputs = updated_ctx.agent_outputs or context.agent_outputs
+            context.total_llm_calls = updated_ctx.total_llm_calls or context.total_llm_calls
+            context.total_input_tokens = updated_ctx.total_input_tokens or context.total_input_tokens
+            context.total_output_tokens = updated_ctx.total_output_tokens or context.total_output_tokens
+            context.total_tool_calls = updated_ctx.total_tool_calls or context.total_tool_calls
+            context.total_cost_usd = updated_ctx.total_cost_usd or context.total_cost_usd
 
     # ── Private: Event Emission ───────────────────────────────────────────────
 

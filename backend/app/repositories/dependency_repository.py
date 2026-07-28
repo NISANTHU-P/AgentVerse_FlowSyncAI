@@ -7,7 +7,7 @@ Includes graph traversal helpers for circular dependency detection.
 
 from __future__ import annotations
 
-from sqlalchemy import select, and_
+from sqlalchemy import select, and_, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.task_dependency import TaskDependency
@@ -61,25 +61,27 @@ class DependencyRepository:
 
     async def get_all_upstream_ids(self, task_id: str) -> set[str]:
         """
-        BFS traversal: collect all task IDs that task_id transitively depends on.
-        Used by circular dependency detection — if task_id appears in the
-        upstream set of depends_on_task_id, adding the edge would create a cycle.
+        Return all task IDs that task_id transitively depends on.
+
+        Uses a single recursive CTE instead of a per-node BFS loop,
+        reducing N round-trips to 1 regardless of graph depth.
         """
-        visited: set[str] = set()
-        queue: list[str] = [task_id]
-
-        while queue:
-            current = queue.pop()
-            if current in visited:
-                continue
-            visited.add(current)
-            deps = await self.get_dependencies_of(current)
-            for dep in deps:
-                if dep.depends_on_task_id not in visited:
-                    queue.append(dep.depends_on_task_id)
-
-        visited.discard(task_id)  # Remove the starting node itself
-        return visited
+        result = await self._db.execute(
+            text("""
+                WITH RECURSIVE upstream(depends_on_task_id) AS (
+                    SELECT depends_on_task_id
+                    FROM   task_dependencies
+                    WHERE  task_id = :task_id
+                    UNION
+                    SELECT td.depends_on_task_id
+                    FROM   task_dependencies td
+                    JOIN   upstream u ON td.task_id = u.depends_on_task_id
+                )
+                SELECT depends_on_task_id FROM upstream
+            """),
+            {"task_id": task_id},
+        )
+        return {row[0] for row in result.fetchall()}
 
     # ── Write ─────────────────────────────────────────────────────────────────
 

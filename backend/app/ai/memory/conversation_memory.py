@@ -79,7 +79,8 @@ class ConversationMemory:
 
     @property
     def turns(self) -> list[ConversationTurn]:
-        return list(self._turns)
+        """Read-only view of all turns. Do not mutate the returned list."""
+        return self._turns
 
     @property
     def recent_turns(self) -> list[ConversationTurn]:

@@ -27,6 +27,18 @@ def _utc_now() -> datetime:
     return datetime.now(tz=timezone.utc)
 
 
+def _agent_name_str(agent_name: "str | AgentType") -> str:
+    """Return the canonical string name for an agent.
+
+    In Python 3.10, str(AgentType.X) returns 'AgentType.X' rather than
+    the enum value 'x'. Using .value ensures consistent behaviour across
+    Python versions.
+    """
+    if isinstance(agent_name, AgentType):
+        return agent_name.value
+    return str(agent_name)
+
+
 class AgentResult(BaseModel):
     """
     Standardized response envelope for every agent execution.
@@ -72,7 +84,7 @@ class AgentResult(BaseModel):
         """Build a successful result. Use this in every agent's execute()."""
         return cls(
             success=True,
-            agent_name=str(agent_name),
+            agent_name=_agent_name_str(agent_name),
             execution_time=execution_time,
             status=AgentStatus.SUCCESS if not warnings else AgentStatus.PARTIAL,
             message=message,
@@ -95,7 +107,7 @@ class AgentResult(BaseModel):
         """Build a failure result. Use this in BaseAgent's exception handlers."""
         return cls(
             success=False,
-            agent_name=str(agent_name),
+            agent_name=_agent_name_str(agent_name),
             execution_time=execution_time,
             status=AgentStatus.FAILED,
             message=message,
@@ -116,7 +128,7 @@ class AgentResult(BaseModel):
         """Build a timeout result for agents that exceed their time limit."""
         return cls(
             success=False,
-            agent_name=str(agent_name),
+            agent_name=_agent_name_str(agent_name),
             execution_time=execution_time,
             status=AgentStatus.TIMEOUT,
             message=f"Agent exceeded timeout of {timeout_seconds}s.",
@@ -136,7 +148,7 @@ class AgentResult(BaseModel):
         """Build a skipped result when the Orchestrator bypasses an agent."""
         return cls(
             success=True,
-            agent_name=str(agent_name),
+            agent_name=_agent_name_str(agent_name),
             execution_time=0.0,
             status=AgentStatus.SKIPPED,
             message=reason,

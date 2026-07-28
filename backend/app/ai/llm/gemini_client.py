@@ -91,9 +91,16 @@ class GeminiClient:
     def get_model(self, model_name: str | None = None) -> GenerativeModel:
         """Return a cached GenerativeModel for the given model name."""
         name = model_name or self._settings.gemini_model
-        if name not in self._models:
-            self._models[name] = GenerativeModel(model_name=name)
-            logger.debug("Loaded Gemini model: %s", name)
+        # Fast path: model already cached (no lock needed — GIL protects dict read)
+        model = self._models.get(name)
+        if model is not None:
+            return model
+        # Slow path: first access for this model name — guard with the class lock
+        # to prevent two coroutines from both constructing GenerativeModel(name).
+        with self._lock:
+            if name not in self._models:
+                self._models[name] = GenerativeModel(model_name=name)
+                logger.debug("Loaded Gemini model: %s", name)
         return self._models[name]
 
     # ── Complete Generation ───────────────────────────────────────────────────
@@ -136,7 +143,7 @@ class GeminiClient:
                     )
 
                 response = await asyncio.wait_for(
-                    asyncio.get_event_loop().run_in_executor(
+                    asyncio.get_running_loop().run_in_executor(
                         None,
                         lambda: model.generate_content(
                             prompt,
@@ -176,7 +183,7 @@ class GeminiClient:
         model = self.get_model(model_name)
         effective_timeout = timeout or self._settings.stream_timeout_seconds
 
-        loop = asyncio.get_event_loop()
+        loop = asyncio.get_running_loop()
 
         def _stream_sync():
             return model.generate_content(
@@ -191,7 +198,16 @@ class GeminiClient:
             timeout=effective_timeout,
         )
 
-        for chunk in stream:
+        def _next_chunk(it):
+            try:
+                return next(it)
+            except StopIteration:
+                return None
+
+        while True:
+            chunk = await loop.run_in_executor(None, _next_chunk, stream)
+            if chunk is None:
+                break
             if chunk.text:
                 yield chunk.text
 

@@ -36,7 +36,7 @@ class ToolInput(BaseModel):
     user_id: str = Field(..., description="ID of the user invoking the tool")
     request_id: str | None = Field(default=None, description="Trace ID for logging")
 
-    model_config = {"extra": "allow"}
+    model_config = {"extra": "forbid"}
 
 
 class ToolResult(BaseModel):
@@ -163,7 +163,7 @@ class BaseTool(ABC):
                 self.name, exc, exc_info=True,
             )
             return ToolResult.fail(
-                f"Tool '{self.name}' failed: {exc}",
+                f"Tool '{self.name}' encountered an internal error.",
                 tool_name=self.name,
                 execution_time_ms=elapsed_ms,
             )
@@ -185,9 +185,15 @@ class BaseTool(ABC):
         """
         Verify the caller has required permissions.
         Raise ToolPermissionError if access should be denied.
-        Default implementation passes — override for custom checks.
+
+        Default implementation enforces that input_data.user_id is non-empty,
+        preventing anonymous tool invocations. Subclasses may override for
+        finer-grained checks (e.g., role-based access).
         """
-        pass
+        if not input_data.user_id:
+            raise ToolPermissionError(
+                f"Tool '{self.name}' requires an authenticated user_id."
+            )
 
     # ── Metadata ──────────────────────────────────────────────────────────────
 

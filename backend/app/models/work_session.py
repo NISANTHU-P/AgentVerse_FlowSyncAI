@@ -48,6 +48,14 @@ class WorkSession(Base, UUIDPrimaryKeyMixin):
         CheckConstraint("interruptions >= 0", name="ck_work_session_interruptions"),
         Index("ix_work_sessions_user_id_start", "user_id", "start_time"),
         Index("ix_work_sessions_task_id_start", "task_id", "start_time"),
+        # Partial unique index: enforces at most one active (end_time IS NULL)
+        # session per user at the database level, preventing race conditions.
+        Index(
+            "uq_work_sessions_one_active_per_user",
+            "user_id",
+            unique=True,
+            postgresql_where="end_time IS NULL",
+        ),
     )
 
     def __repr__(self) -> str:

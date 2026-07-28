@@ -176,7 +176,7 @@ class AgentSelector:
         hints = context_hints or {}
 
         # ── Strategy 1: Static ────────────────────────────────────────────────
-        if explicit_agents:
+        if explicit_agents is not None:
             result = self._select_static(explicit_agents)
             logger.info(
                 "Agent selection | strategy=static | orchestration=%s | agents=%s",
@@ -185,7 +185,9 @@ class AgentSelector:
             return result
 
         # ── Strategy 2: Rule-based ────────────────────────────────────────────
-        rule_result = self._select_by_rule(intent, hints)
+        # Pass context_hints (not hints) so _select_by_rule can distinguish
+        # "no hints provided" from "hints provided but empty".
+        rule_result = self._select_by_rule(intent, context_hints)
         if rule_result is not None:
             logger.info(
                 "Agent selection | strategy=rule | orchestration=%s | intent=%s | agents=%s",
@@ -231,11 +233,15 @@ class AgentSelector:
     def _select_by_rule(
         self,
         intent: str,
-        hints: dict[str, Any],
+        context_hints: dict[str, Any] | None,
     ) -> SelectionResult | None:
         """
         Apply deterministic intent rules.
         Returns None if no rule matches the intent.
+
+        Context filtering is only applied when context_hints is explicitly
+        provided (not None). When context_hints is None, all registered
+        agents matching the intent are returned without filtering.
         """
         # Exact match first
         agent_types = _INTENT_AGENT_MAP.get(intent)
@@ -253,8 +259,12 @@ class AgentSelector:
         # Filter to registered agents only
         registered = [a for a in agent_types if self._registry.is_registered(a)]
 
-        # Apply context hints: skip agents whose required context is absent
-        filtered, rationale = self._apply_context_filter(registered, hints)
+        # Apply context hints only when explicitly provided
+        if context_hints is not None:
+            filtered, rationale = self._apply_context_filter(registered, context_hints)
+        else:
+            filtered = registered
+            rationale = {a.value: "selected by rule" for a in registered}
 
         return SelectionResult(
             agents=filtered,
@@ -276,11 +286,18 @@ class AgentSelector:
         if not available:
             return None
 
+        # Sanitise user-controlled input before embedding in the prompt.
+        # Wrapping in delimiters prevents injected newlines from escaping
+        # the user-data section and overwriting system instructions.
+        from app.utils.helpers import sanitize_string
+        safe_intent = sanitize_string(intent)[:500]
+        safe_hints  = str({k: str(v)[:100] for k, v in hints.items()})[:300]
+
         prompt = (
             f"You are an AI orchestrator. Select the minimal set of agents needed "
             f"to handle this user intent.\n\n"
-            f"Intent: {intent}\n"
-            f"Context hints: {hints}\n"
+            f"<user_intent>{safe_intent}</user_intent>\n"
+            f"<context_hints>{safe_hints}</context_hints>\n"
             f"Available agents: {available}\n\n"
             f"Return a JSON array of agent names from the available list only. "
             f"Example: [\"goal_understanding\", \"task_decomposition\"]\n"
@@ -321,12 +338,13 @@ class AgentSelector:
         Return all registered agents ordered by tier (Tier 0 → Tier 6).
         Used as the fallback strategy when no other strategy applies.
         """
-        tier_order = list(AgentTier)
+        # Build O(1) lookup once; avoids O(N) list.index() inside the sort key
+        tier_rank: dict[AgentTier, int] = {t: i for i, t in enumerate(AgentTier)}
         registered = self._registry.list_registered()
 
         def tier_key(agent_type: AgentType) -> int:
             tier = AGENT_TIER_MAP.get(agent_type)
-            return tier_order.index(tier) if tier in tier_order else 99
+            return tier_rank.get(tier, 99) if tier is not None else 99
 
         ordered = sorted(registered, key=tier_key)
         return SelectionResult(

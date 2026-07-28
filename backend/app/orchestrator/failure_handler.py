@@ -180,18 +180,21 @@ class FailureHandler:
         Build a structured failure report for history and logging.
         Called by the Orchestrator at the end of a run.
         """
+        # Single pass instead of 2×(len(FailureCategory)+len(RecoveryAction)) passes
+        categories: dict[str, int] = {cat.value: 0 for cat in FailureCategory}
+        actions: dict[str, int] = {act.value: 0 for act in RecoveryAction}
+        aborted = False
+        for a in analyses:
+            categories[a.category.value] += 1
+            actions[a.recovery_action.value] += 1
+            if a.recovery_action == RecoveryAction.ABORT:
+                aborted = True
         return {
             "orchestration_id": orchestration_id,
             "total_failures": len(analyses),
-            "aborted": any(a.recovery_action == RecoveryAction.ABORT for a in analyses),
-            "categories": {
-                cat.value: sum(1 for a in analyses if a.category == cat)
-                for cat in FailureCategory
-            },
-            "actions": {
-                act.value: sum(1 for a in analyses if a.recovery_action == act)
-                for act in RecoveryAction
-            },
+            "aborted": aborted,
+            "categories": categories,
+            "actions": actions,
             "details": [a.to_dict() for a in analyses],
         }
 

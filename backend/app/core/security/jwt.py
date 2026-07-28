@@ -31,10 +31,15 @@ from app.config.settings import get_settings
 from app.schemas.auth import TokenPayload
 from app.core.exceptions import UnauthorizedException
 
-settings = get_settings()
 
-_ALGORITHM = settings.jwt_algorithm
-_SECRET    = settings.jwt_secret
+_ALLOWED_ALGORITHMS = {"HS256", "HS384", "HS512"}
+
+
+def _safe_algorithm(algorithm: str) -> str:
+    """Guard: reject any algorithm not in the HMAC allowlist."""
+    if algorithm not in _ALLOWED_ALGORITHMS:
+        raise ValueError(f"Unsafe JWT algorithm rejected: {algorithm!r}")
+    return algorithm
 
 
 def _utc_now() -> datetime:
@@ -46,6 +51,7 @@ def create_access_token(user_id: str) -> tuple[str, datetime]:
     Create a signed access token for the given user_id.
     Returns (encoded_token, expiry_datetime).
     """
+    settings = get_settings()
     now    = _utc_now()
     expiry = now + timedelta(minutes=settings.access_token_expire_minutes)
     payload = {
@@ -55,7 +61,7 @@ def create_access_token(user_id: str) -> tuple[str, datetime]:
         "iat":  now,
         "exp":  expiry,
     }
-    return jwt.encode(payload, _SECRET, algorithm=_ALGORITHM), expiry
+    return jwt.encode(payload, settings.jwt_secret, algorithm=_safe_algorithm(settings.jwt_algorithm)), expiry
 
 
 def create_refresh_token(user_id: str) -> tuple[str, datetime]:
@@ -63,6 +69,7 @@ def create_refresh_token(user_id: str) -> tuple[str, datetime]:
     Create a signed refresh token for the given user_id.
     Returns (encoded_token, expiry_datetime).
     """
+    settings = get_settings()
     now    = _utc_now()
     expiry = now + timedelta(days=settings.refresh_token_expire_days)
     payload = {
@@ -72,7 +79,7 @@ def create_refresh_token(user_id: str) -> tuple[str, datetime]:
         "iat":  now,
         "exp":  expiry,
     }
-    return jwt.encode(payload, _SECRET, algorithm=_ALGORITHM), expiry
+    return jwt.encode(payload, settings.jwt_secret, algorithm=_safe_algorithm(settings.jwt_algorithm)), expiry
 
 
 def decode_token(token: str, expected_type: str) -> TokenPayload:
@@ -85,16 +92,15 @@ def decode_token(token: str, expected_type: str) -> TokenPayload:
       - Wrong token type (e.g., refresh token used as access token)
       - Missing required claims
     """
+    settings = get_settings()
     try:
-        raw = jwt.decode(token, _SECRET, algorithms=[_ALGORITHM])
+        raw = jwt.decode(token, settings.jwt_secret, algorithms=[_safe_algorithm(settings.jwt_algorithm)])
     except JWTError:
         raise UnauthorizedException("Invalid or expired token.")
 
     token_type = raw.get("type")
     if token_type != expected_type:
-        raise UnauthorizedException(
-            f"Invalid token type. Expected '{expected_type}', got '{token_type}'."
-        )
+        raise UnauthorizedException("Invalid or expired token.")
 
     try:
         return TokenPayload(

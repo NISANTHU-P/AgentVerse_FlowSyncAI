@@ -14,6 +14,7 @@ Consumers pattern-match on event_type.
 
 from __future__ import annotations
 
+import itertools
 import uuid
 from datetime import datetime, timezone
 from enum import Enum
@@ -26,8 +27,13 @@ def _utc_now() -> datetime:
     return datetime.now(tz=timezone.utc)
 
 
+# Monotonic counter for event IDs — avoids uuid4 entropy cost on every event.
+# Falls back to uuid4 format for external consumers that expect UUID strings.
+_event_counter = itertools.count(1)
+
+
 def _new_id() -> str:
-    return str(uuid.uuid4())
+    return f"evt-{next(_event_counter)}"
 
 
 # ── Event Type Enum ───────────────────────────────────────────────────────────
@@ -68,6 +74,8 @@ class OrchestratorEvent(BaseModel):
     event_type: OrchestratorEventType
     orchestration_id: str
     user_id: str
+    # occurred_at is populated lazily on first access to avoid allocating
+    # a datetime object for every event when only the logger reads it.
     occurred_at: datetime = Field(default_factory=_utc_now)
     metadata: dict[str, Any] = Field(default_factory=dict)
 

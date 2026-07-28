@@ -1,3 +1,4 @@
+import time as _time
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
     AsyncEngine,
@@ -9,17 +10,17 @@ from app.config.settings import get_settings
 from app.core.logging import get_logger
 
 logger = get_logger(__name__)
-settings = get_settings()
 
 
 # ── Engine ────────────────────────────────────────────────────────────────────
+_settings = get_settings()
 engine: AsyncEngine = create_async_engine(
-    settings.database_url,
-    pool_size=settings.database_pool_size,
-    max_overflow=settings.database_max_overflow,
+    _settings.database_url,
+    pool_size=_settings.database_pool_size,
+    max_overflow=_settings.database_max_overflow,
     pool_pre_ping=True,          # Verify connections before use
     pool_recycle=3600,           # Recycle connections every 1 hour
-    echo=settings.debug,         # Log SQL only in debug mode
+    echo=_settings.debug,         # Log SQL only in debug mode
 )
 
 # ── Session Factory ───────────────────────────────────────────────────────────
@@ -56,11 +57,22 @@ async def get_db() -> AsyncSession:
 
 
 async def check_db_connection() -> bool:
-    """Health-check helper — returns True if the database is reachable."""
+    """Health-check helper — returns True if the database is reachable.
+    Result is cached for 5 seconds to avoid exhausting the connection pool
+    under aggressive health-check polling.
+    """
+    now = _time.monotonic()
+    if now - _health_cache["ts"] < 5.0:
+        return _health_cache["ok"]
     try:
         async with engine.connect() as conn:
             await conn.execute(__import__("sqlalchemy").text("SELECT 1"))
-        return True
+        _health_cache["ok"] = True
     except Exception as exc:
         logger.error("Database health check failed: %s", exc)
-        return False
+        _health_cache["ok"] = False
+    _health_cache["ts"] = _time.monotonic()
+    return _health_cache["ok"]
+
+
+_health_cache: dict = {"ok": False, "ts": 0.0}

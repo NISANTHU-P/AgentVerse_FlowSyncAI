@@ -50,7 +50,6 @@ class SessionStats:
     total_tokens: int = 0
     total_cost_usd: float = 0.0
     call_count: int = 0
-    calls: list[TokenUsage] = field(default_factory=list)
 
     def add(self, usage: TokenUsage) -> None:
         self.total_input_tokens += usage.input_tokens
@@ -58,7 +57,6 @@ class SessionStats:
         self.total_tokens += usage.total_tokens
         self.total_cost_usd += usage.estimated_cost_usd
         self.call_count += 1
-        self.calls.append(usage)
 
     def to_dict(self) -> dict:
         return {

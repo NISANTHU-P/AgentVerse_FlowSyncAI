@@ -204,17 +204,29 @@ class ExecutionManager:
 
     def to_summary(self) -> dict[str, Any]:
         """Return a complete execution summary for history and API responses."""
+        # Single pass over records instead of 4 separate _count_by_status calls
+        completed = failed = skipped = running = 0
+        for r in self._records.values():
+            s = r.status
+            if s == AgentExecutionStatus.COMPLETED:
+                completed += 1
+            elif s == AgentExecutionStatus.FAILED:
+                failed += 1
+            elif s == AgentExecutionStatus.SKIPPED:
+                skipped += 1
+            elif s == AgentExecutionStatus.RUNNING:
+                running += 1
         return {
             "orchestration_id": self._orchestration_id,
             "started_at": self._started_at.isoformat(),
             "finished_at": self._finished_at.isoformat() if self._finished_at else None,
             "elapsed_seconds": round(self.elapsed_seconds, 3),
             "counts": {
-                "total": self.total_agents,
-                "completed": self.completed_count,
-                "failed": self.failed_count,
-                "skipped": self.skipped_count,
-                "running": self.running_count,
+                "total": len(self._records),
+                "completed": completed,
+                "failed": failed,
+                "skipped": skipped,
+                "running": running,
             },
             "agents": {
                 name: record.to_dict()

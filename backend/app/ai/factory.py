@@ -35,19 +35,33 @@ from app.core.logging import get_logger
 logger = get_logger(__name__)
 
 
+# ── Shared stateless singletons (safe to reuse across requests) ───────────────
+_shared_prompt_loader: PromptLoader | None = None
+_shared_prompt_manager: PromptManager | None = None
+
+
+def _get_shared_prompt_manager() -> PromptManager:
+    """Return a process-wide PromptManager singleton (stateless after init)."""
+    global _shared_prompt_loader, _shared_prompt_manager
+    if _shared_prompt_manager is None:
+        settings = get_ai_settings()
+        _shared_prompt_loader = PromptLoader(settings)
+        _shared_prompt_manager = PromptManager(_shared_prompt_loader, settings)
+    return _shared_prompt_manager
+
+
 def create_llm_service(
     temperature: float | None = None,
 ) -> LLMService:
     """
     Build a fully wired LLMService instance.
 
-    Uses the singleton GeminiClient and a fresh TokenCounter per call.
-    PromptManager is also freshly instantiated (shares the cached PromptLoader).
+    Uses the singleton GeminiClient and shared PromptManager.
+    TokenCounter is fresh per call — it accumulates per-session stats.
     """
     settings = get_ai_settings()
     client = GeminiClient.get_instance(settings)
-    loader = PromptLoader(settings)
-    prompt_manager = PromptManager(loader, settings)
+    prompt_manager = _get_shared_prompt_manager()
     token_counter = TokenCounter(settings)
 
     service = LLMService(

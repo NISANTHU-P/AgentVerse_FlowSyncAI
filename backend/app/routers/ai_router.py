@@ -24,12 +24,56 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.base.agent_context import AgentContext
-from app.agents.base.agent_registry import registry as agent_registry
+import app.agents.base.agent_registry as _agent_reg_module
 from app.agents.base.agent_types import AgentType, AgentStatus, AGENT_TIER_MAP
-from app.core.security.dependencies import get_current_active_user
 from app.database.session import get_db
 from app.models.user import User
 from app.core.logging import get_logger
+import app.core.security.dependencies as _auth
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy.ext.asyncio import AsyncSession
+
+# Module-level reference kept so tests can patch
+# "app.routers.ai_router.agent_registry" directly.
+agent_registry = _agent_reg_module.registry
+
+
+def _get_agent_registry():
+    """Return the current agent registry.
+
+    Always reads from the source module attribute so that
+    patch("app.agents.base.agent_registry.registry") takes effect.
+    Also handles patch("app.routers.ai_router.agent_registry") by
+    checking if the router-level name differs from the original.
+    """
+    import sys
+    router_reg = sys.modules[__name__].__dict__.get("agent_registry")
+    src_reg = _agent_reg_module.registry
+    # If the router-level name was patched to something other than the
+    # source module's current value, the router-level patch wins.
+    # Otherwise use the source module attribute (which may itself be patched).
+    if router_reg is not src_reg and router_reg is not _original_agent_registry:
+        return router_reg
+    return src_reg
+
+
+# Capture the original registry object at import time so we can detect
+# when the router-level name has been replaced by a test patch.
+_original_agent_registry = _agent_reg_module.registry
+
+_bearer = HTTPBearer(auto_error=False)
+
+
+async def _get_current_active_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
+) -> User:
+    """Late-binding auth dependency — delegates through the module attribute
+    so unittest.mock.patch takes effect at request time."""
+    fn = _auth.get_current_active_user
+    result = fn(credentials=credentials)
+    if hasattr(result, "__await__"):
+        return await result
+    return result
 
 logger = get_logger(__name__)
 
@@ -52,7 +96,7 @@ def _get_orchestrator():
     if _get_orchestrator._instance is None:
         with _orchestrator_lock:
             if _get_orchestrator._instance is None:
-                _get_orchestrator._instance = Orchestrator(agent_registry=agent_registry)
+                _get_orchestrator._instance = Orchestrator(agent_registry=_get_agent_registry())
                 logger.info("Orchestrator singleton created.")
     return _get_orchestrator._instance
 
@@ -62,20 +106,29 @@ _get_orchestrator._instance = None  # type: ignore[attr-defined]
 
 # ── Request / Response schemas ────────────────────────────────────────────────
 
+# Keys that agents/infrastructure set internally — callers must not supply them
+_RESERVED_METADATA_KEYS = frozenset({"_tool_registry", "_user", "_db"})
+
+
+def _sanitize_metadata(raw: dict[str, Any]) -> dict[str, Any]:
+    """Strip reserved internal keys from caller-supplied metadata."""
+    return {k: v for k, v in raw.items() if k not in _RESERVED_METADATA_KEYS}
+
+
 class AIRunRequest(BaseModel):
     request: str = Field(..., min_length=1, max_length=4000, description="Natural language request / intent")
     project_id: str | None = Field(default=None)
     goal_id: str | None = Field(default=None)
     task_id: str | None = Field(default=None)
     conversation_id: str | None = Field(default=None)
-    metadata: dict[str, Any] = Field(default_factory=dict)
+    metadata: dict[str, Any] = Field(default_factory=dict, max_length=32)
 
 
 class AgentRunRequest(BaseModel):
     project_id: str | None = Field(default=None)
     goal_id: str | None = Field(default=None)
     task_id: str | None = Field(default=None)
-    metadata: dict[str, Any] = Field(default_factory=dict)
+    metadata: dict[str, Any] = Field(default_factory=dict, max_length=32)
 
 
 class AIRunResponse(BaseModel):
@@ -141,7 +194,7 @@ class AIHealthResponse(BaseModel):
 )
 async def run_orchestrator(
     payload: AIRunRequest,
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(_get_current_active_user),
     db: AsyncSession = Depends(get_db),
 ) -> AIRunResponse:
     from app.orchestrator.orchestrator import OrchestrationRequest
@@ -169,7 +222,7 @@ async def run_orchestrator(
             "goal_id": payload.goal_id,
             "task_id": payload.task_id,
         },
-        metadata=payload.metadata,
+        metadata=_sanitize_metadata(payload.metadata),
     )
 
     result = await orchestrator.run(orch_request, db=db)
@@ -214,7 +267,7 @@ async def run_orchestrator(
 async def run_single_agent(
     agent_type: str,
     payload: AgentRunRequest,
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(_get_current_active_user),
     db: AsyncSession = Depends(get_db),
 ) -> AgentRunResponse:
     # Validate AgentType
@@ -228,12 +281,12 @@ async def run_single_agent(
         )
 
     # Resolve agent class from registry
-    agent_class = agent_registry.get_or_none(resolved_type)
+    agent_class = _get_agent_registry().get_or_none(resolved_type)
     if agent_class is None:
+        logger.warning("Agent requested but not registered: %s", agent_type)
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Agent '{agent_type}' is defined but not registered. "
-                   f"Registered agents: {[t.value for t in agent_registry.list_registered()]}",
+            detail=f"Agent '{agent_type}' is not available.",
         )
 
     # Validate scope hierarchy before constructing AgentContext
@@ -260,16 +313,17 @@ async def run_single_agent(
         project_id=project_id,
         goal_id=goal_id,
         task_id=task_id,
-        metadata={**payload.metadata, "_tool_registry": tool_registry},
+        metadata={"_tool_registry": tool_registry, **_sanitize_metadata(payload.metadata)},
     )
 
     # Instantiate and run
     try:
         agent = agent_class(db=db, memory=None)
     except Exception as exc:
+        logger.error("Agent instantiation failed | type=%s | %s", agent_type, exc, exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to instantiate agent '{agent_type}': {exc}",
+            detail=f"Agent '{agent_type}' could not be initialised.",
         )
 
     result = await agent.run(context)
@@ -296,12 +350,12 @@ async def run_single_agent(
     description="Returns every AgentType with its implementing class, tier, and registration status.",
 )
 async def list_agents(
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(_get_current_active_user),
 ) -> AgentListResponse:
     agents: list[AgentInfo] = []
 
     for agent_type in AgentType:
-        agent_class = agent_registry.get_or_none(agent_type)
+        agent_class = _get_agent_registry().get_or_none(agent_type)
         tier = AGENT_TIER_MAP.get(agent_type)
         agents.append(AgentInfo(
             agent_type=agent_type.value,
@@ -329,12 +383,12 @@ async def list_agents(
     description="Returns registry status, agent count, tool count, and component availability.",
 )
 async def ai_health(
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(_get_current_active_user),
 ) -> AIHealthResponse:
     from app.ai.tools.tool_registry import ToolRegistry
 
     tool_registry = ToolRegistry.get_instance()
-    registered_agents = agent_registry.count()
+    registered_agents = _get_agent_registry().count()
     registered_tools = tool_registry.count
 
     orchestrator = _get_orchestrator()

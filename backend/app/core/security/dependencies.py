@@ -49,22 +49,44 @@ async def get_current_user(
 
     # Inline import avoids circular dependency with repositories
     from app.repositories.user_repository import UserRepository
-    repo = UserRepository(db)
-    user = await repo.get_by_id(payload.sub)
+    from sqlalchemy import select
+    from app.models.user import User as UserModel
+    from app.models.revoked_token import RevokedToken
 
-    if user is None:
+    repo = UserRepository(db)
+
+    # Single round-trip: fetch user and check revocation in one query.
+    # LEFT JOIN against revoked_tokens — if a matching jti row exists the
+    # token is revoked; if the user row is absent the account is gone.
+    result = await db.execute(
+        select(UserModel, RevokedToken.jti)
+        .outerjoin(
+            RevokedToken,
+            RevokedToken.jti == payload.jti,
+        )
+        .where(UserModel.id == payload.sub)
+    )
+    row = result.first()
+
+    if row is None:
         raise UnauthorizedException("User account not found.")
+
+    user, revoked_jti = row
+    if revoked_jti is not None:
+        raise UnauthorizedException("Token has been revoked.")
 
     return user
 
 
 async def get_current_active_user(
-    current_user: User = Depends(get_current_user),
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
+    db: AsyncSession = Depends(get_db),
 ) -> User:
     """
-    Extends get_current_user by enforcing is_active=True.
-    Raises ForbiddenException for deactivated accounts.
+    Validate the Bearer token and enforce is_active=True.
+    Raises UnauthorizedException / ForbiddenException on failure.
     """
+    current_user = await get_current_user(credentials=credentials, db=db)
     if not current_user.is_active:
         raise ForbiddenException("Your account has been deactivated.")
     return current_user
