@@ -9,6 +9,7 @@ from app.agents.intelligence.productivity_prediction_agent import ProductivityPr
 from app.agents.intelligence.productivity_scoring_agent import ProductivityScoringAgent
 from app.agents.intelligence.bottleneck_detection_agent import BottleneckDetectionAgent
 from app.agents.intelligence.time_estimation_agent import TimeEstimationAgent
+from app.agents.intelligence.habit_behavior_agent import HabitBehaviorAgent
 
 __all__ = [
     "RiskPredictionAgent",
@@ -16,4 +17,5 @@ __all__ = [
     "ProductivityScoringAgent",
     "BottleneckDetectionAgent",
     "TimeEstimationAgent",
+    "HabitBehaviorAgent",
 ]

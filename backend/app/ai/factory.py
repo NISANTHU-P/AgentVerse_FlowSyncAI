@@ -34,8 +34,6 @@ from app.core.logging import get_logger
 
 logger = get_logger(__name__)
 
-_tool_registry: ToolRegistry | None = None
-
 
 def create_llm_service(
     temperature: float | None = None,
@@ -101,8 +99,9 @@ def register_default_tools(db: AsyncSession, vector_store: BaseVectorStore | Non
     """
     Register all built-in tools into the registry with the given DB session.
 
-    Called once per request by the Orchestrator or agent factory.
-    Each tool receives the request-scoped AsyncSession for DB access.
+    Called once per request by the Orchestrator or WorkflowEngine.
+    Re-registers tools on every call so each tool holds the current
+    request-scoped AsyncSession — prevents stale session errors across requests.
 
     Args:
         db:           Request-scoped AsyncSession
@@ -130,9 +129,9 @@ def register_default_tools(db: AsyncSession, vector_store: BaseVectorStore | Non
     store = vector_store or NullVectorStore()
     registry = ToolRegistry.get_instance()
 
-    if registry._tools_registered:
-        return registry
-
+    # Always re-register with the current request-scoped db session.
+    # ToolRegistry.register() overwrites existing entries, so each request
+    # gets fresh tool instances bound to its own AsyncSession.
     registry.register_many([
         # Task tools
         GetTasksTool(db), GetTaskByIdTool(db),
@@ -151,10 +150,9 @@ def register_default_tools(db: AsyncSession, vector_store: BaseVectorStore | Non
         RetrieveDocumentTool(store), DeleteDocumentTool(store),
     ])
 
-    logger.info(
-        "Tool registry populated | total=%d | categories=%s",
+    logger.debug(
+        "Tool registry refreshed | total=%d | categories=%s",
         registry.count,
         registry.categories(),
     )
-    registry._tools_registered = True
     return registry

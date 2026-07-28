@@ -35,13 +35,6 @@ _RETRYABLE_STATUSES: frozenset[AgentStatus] = frozenset({
     AgentStatus.TIMEOUT,
 })
 
-# AgentStatus values that must never be retried
-_NON_RETRYABLE_STATUSES: frozenset[AgentStatus] = frozenset({
-    AgentStatus.SUCCESS,
-    AgentStatus.PARTIAL,
-    AgentStatus.SKIPPED,
-})
-
 
 @dataclass
 class RetryPolicy:

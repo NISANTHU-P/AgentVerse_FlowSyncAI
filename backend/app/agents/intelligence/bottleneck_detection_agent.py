@@ -98,7 +98,8 @@ class BottleneckDetectionAgent(BaseAgent):
                 ti = ToolInput(
                     user_id=context.user_id,
                     request_id=context.request_id,
-                    parameters={"project_id": context.project_id, "limit": 50},
+                    project_id=context.project_id,
+                    limit=50,
                 )
                 result = await tool_registry.execute("task.get_tasks", ti)
                 if result.success and result.data:

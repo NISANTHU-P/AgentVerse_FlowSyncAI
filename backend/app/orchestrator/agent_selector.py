@@ -122,6 +122,19 @@ _INTENT_AGENT_MAP: dict[str, list[AgentType]] = {
 }
 
 
+# ── Context filter sets — module-level to avoid per-call allocation ───────────
+_REQUIRES_PROJECT: frozenset[AgentType] = frozenset({
+    AgentType.TASK_DECOMPOSITION, AgentType.DEPENDENCY,
+    AgentType.PRIORITY, AgentType.TIME_ESTIMATION,
+    AgentType.SMART_SCHEDULER, AgentType.CALENDAR_INTEGRATION,
+    AgentType.PROGRESS_MONITORING, AgentType.RISK_PREDICTION,
+})
+_REQUIRES_GOAL: frozenset[AgentType] = frozenset({
+    AgentType.TASK_DECOMPOSITION, AgentType.DEPENDENCY,
+    AgentType.TIME_ESTIMATION,
+})
+
+
 class AgentSelector:
     """
     Stateless agent selector.
@@ -335,17 +348,6 @@ class AgentSelector:
         Agents that require project_id/goal_id/task_id are skipped
         if those values are absent from hints.
         """
-        _requires_project = {
-            AgentType.TASK_DECOMPOSITION, AgentType.DEPENDENCY,
-            AgentType.PRIORITY, AgentType.TIME_ESTIMATION,
-            AgentType.SMART_SCHEDULER, AgentType.CALENDAR_INTEGRATION,
-            AgentType.PROGRESS_MONITORING, AgentType.RISK_PREDICTION,
-        }
-        _requires_goal = {
-            AgentType.TASK_DECOMPOSITION, AgentType.DEPENDENCY,
-            AgentType.TIME_ESTIMATION,
-        }
-
         has_project = bool(hints.get("project_id"))
         has_goal = bool(hints.get("goal_id"))
 
@@ -353,11 +355,11 @@ class AgentSelector:
         rationale: dict[str, str] = {}
 
         for agent in agents:
-            if agent in _requires_goal and not has_goal:
+            if agent in _REQUIRES_GOAL and not has_goal:
                 rationale[agent.value] = "skipped: goal_id not in context"
                 logger.debug("Context filter: skipping %s (no goal_id)", agent.value)
                 continue
-            if agent in _requires_project and not has_project:
+            if agent in _REQUIRES_PROJECT and not has_project:
                 rationale[agent.value] = "skipped: project_id not in context"
                 logger.debug("Context filter: skipping %s (no project_id)", agent.value)
                 continue

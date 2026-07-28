@@ -324,6 +324,9 @@ class Orchestrator:
                 await asyncio.wait_for(task, timeout=request.timeout_seconds)
             except asyncio.TimeoutError:
                 task.cancel()
+                # Await the cancelled task so it fully terminates before
+                # the db session is released by FastAPI's get_db() dependency.
+                await asyncio.gather(task, return_exceptions=True)
                 raise OrchestratorTimeoutError(orchestration_id, request.timeout_seconds)
             finally:
                 self._active_runs.pop(orchestration_id, None)
@@ -378,8 +381,11 @@ class Orchestrator:
         elapsed = time.perf_counter() - start_wall
         exec_manager.finish()
 
-        # Partial success: some agents failed but at least one succeeded
-        success = exec_manager.completed_count > 0 or exec_manager.failed_count == 0
+        # Partial success: some agents failed but at least one succeeded.
+        # An empty run (no agents dispatched) is not a success.
+        success = exec_manager.total_agents > 0 and (
+            exec_manager.completed_count > 0 or exec_manager.failed_count == 0
+        )
 
         self._emit(OrchestrationCompletedEvent(
             orchestration_id=orchestration_id,
@@ -426,7 +432,7 @@ class Orchestrator:
 
     @property
     def active_orchestration_ids(self) -> list[str]:
-        return [oid for oid, t in self._active_runs.items() if not t.done()]
+        return [oid for oid, t in list(self._active_runs.items()) if not t.done()]
 
     # ── Structured Workflow Delegation ────────────────────────────────────────
 
@@ -701,6 +707,10 @@ class Orchestrator:
         failure_analyses: list[FailureAnalysis],
     ) -> None:
         """Execute a group of agents in parallel. Failures are handled individually."""
+        # Record start for all parallel agents before dispatching
+        for agent_type in step_agents:
+            exec_manager.record_start(agent_type, attempt=1)
+
         # All parallel agents in the same step share the same context scope
         agent_context = ctx_manager.build_agent_context(step_agents[0])
 

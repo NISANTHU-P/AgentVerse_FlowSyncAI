@@ -15,6 +15,7 @@ Endpoints:
 
 from __future__ import annotations
 
+import threading
 from datetime import datetime
 from typing import Any
 
@@ -37,16 +38,22 @@ router = APIRouter(prefix="/ai", tags=["AI"])
 
 # ── Lazy Orchestrator singleton ───────────────────────────────────────────────
 
+_orchestrator_lock = threading.Lock()
+
+
 def _get_orchestrator():
     """
     Return the module-level Orchestrator singleton.
     Built once on first call; safe because AgentRegistry is already populated
     at startup via the lifespan import of app.agents.
+    Thread-safe via double-checked locking.
     """
     from app.orchestrator.orchestrator import Orchestrator
     if _get_orchestrator._instance is None:
-        _get_orchestrator._instance = Orchestrator(agent_registry=agent_registry)
-        logger.info("Orchestrator singleton created.")
+        with _orchestrator_lock:
+            if _get_orchestrator._instance is None:
+                _get_orchestrator._instance = Orchestrator(agent_registry=agent_registry)
+                logger.info("Orchestrator singleton created.")
     return _get_orchestrator._instance
 
 
@@ -245,12 +252,15 @@ async def run_single_agent(
             detail="goal_id requires project_id to be set.",
         )
 
+    from app.ai.factory import register_default_tools
+    tool_registry = register_default_tools(db)
+
     context = AgentContext(
         user_id=current_user.id,
         project_id=project_id,
         goal_id=goal_id,
         task_id=task_id,
-        metadata=payload.metadata,
+        metadata={**payload.metadata, "_tool_registry": tool_registry},
     )
 
     # Instantiate and run

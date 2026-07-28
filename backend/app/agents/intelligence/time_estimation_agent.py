@@ -107,7 +107,7 @@ class TimeEstimationAgent(BaseAgent):
                 ti = ToolInput(
                     user_id=context.user_id,
                     request_id=context.request_id,
-                    parameters=params,
+                    **params,
                 )
                 result = await tool_registry.execute("task.get_tasks", ti)
                 if result.success and result.data:
@@ -120,7 +120,8 @@ class TimeEstimationAgent(BaseAgent):
                 ti = ToolInput(
                     user_id=context.user_id,
                     request_id=context.request_id,
-                    parameters={"task_id": context.task_id, "limit": 20},
+                    task_id=context.task_id,
+                    limit=20,
                 )
                 result = await tool_registry.execute("analytics.get_progress_logs", ti)
                 if result.success and result.data:

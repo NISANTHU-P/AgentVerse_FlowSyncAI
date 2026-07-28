@@ -63,7 +63,8 @@ class RiskPredictionAgent(BaseAgent):
                 ti = ToolInput(
                     user_id=context.user_id,
                     request_id=context.request_id,
-                    parameters={"project_id": context.project_id, "limit": 50},
+                    project_id=context.project_id,
+                    limit=50,
                 )
                 result = await tool_registry.execute("task.get_tasks", ti)
                 if result.success and result.data:
@@ -76,7 +77,7 @@ class RiskPredictionAgent(BaseAgent):
                 ti = ToolInput(
                     user_id=context.user_id,
                     request_id=context.request_id,
-                    parameters={"period_days": 7},
+                    period_days=7,
                 )
                 result = await tool_registry.execute("analytics.get_productivity_summary", ti)
                 if result.success and result.data:

@@ -25,7 +25,6 @@ Usage:
 from __future__ import annotations
 
 import threading
-from typing import Type
 
 from app.ai.tools.base_tool import BaseTool, ToolInput, ToolResult, ToolMetadata, ToolNotFoundError
 from app.core.logging import get_logger
@@ -43,7 +42,6 @@ class ToolRegistry:
 
     _instance: ToolRegistry | None = None
     _lock: threading.Lock = threading.Lock()
-    _tools_registered: bool = False
 
     def __init__(self) -> None:
         self._tools: dict[str, BaseTool] = {}
@@ -68,16 +66,17 @@ class ToolRegistry:
     # ── Registration ──────────────────────────────────────────────────────────
 
     def register(self, tool: BaseTool) -> None:
-        """Register a tool instance. Overwrites existing registration with a warning."""
-        if tool.name in self._tools:
-            logger.warning("ToolRegistry: overwriting existing tool '%s'.", tool.name)
-        self._tools[tool.name] = tool
-        logger.info("Tool registered: %s (category=%s)", tool.name, tool.category)
+        """Register a tool instance. Overwrites existing registration on refresh."""
+        with self._lock:
+            self._tools[tool.name] = tool
+        logger.debug("Tool registered: %s (category=%s)", tool.name, tool.category)
 
     def register_many(self, tools: list[BaseTool]) -> None:
-        """Register multiple tools at once."""
-        for tool in tools:
-            self.register(tool)
+        """Register multiple tools atomically."""
+        with self._lock:
+            for tool in tools:
+                self._tools[tool.name] = tool
+                logger.debug("Tool registered: %s (category=%s)", tool.name, tool.category)
 
     def unregister(self, name: str) -> bool:
         """Remove a tool by name. Returns True if it existed."""

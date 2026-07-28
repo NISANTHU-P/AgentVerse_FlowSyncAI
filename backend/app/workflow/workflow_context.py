@@ -223,5 +223,4 @@ class WorkflowContext(BaseModel):
         )
 
 
-# Avoid circular import — AgentContext is only imported inside to_agent_context()
-from app.agents.base.agent_context import AgentContext  # noqa: E402, F401
+# AgentContext is imported locally inside to_agent_context() to avoid circular imports.

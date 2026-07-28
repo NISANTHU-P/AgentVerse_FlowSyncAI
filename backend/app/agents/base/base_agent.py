@@ -78,7 +78,6 @@ class BaseAgent(ABC):
         self.memory = memory
         self._logger = get_logger(f"agent.{self.agent_type.value}")
         self._warnings: list[str] = []
-        self._initialized: bool = False
 
     # ── Properties ────────────────────────────────────────────────────────────
 
@@ -175,9 +174,7 @@ class BaseAgent(ABC):
 
         try:
             # ── Phase 1: Initialize ───────────────────────────────────────────
-            if not self._initialized:
-                await self.initialize()
-                self._initialized = True
+            await self.initialize()
 
             # ── Phase 2: Validate ─────────────────────────────────────────────
             await self.validate(context)
