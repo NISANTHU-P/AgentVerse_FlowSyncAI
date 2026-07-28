@@ -18,6 +18,15 @@ class Settings(BaseSettings):
     debug: bool = Field(default=False)
     environment: str = Field(default="development")
 
+    @field_validator("debug", mode="before")
+    @classmethod
+    def coerce_debug(cls, v: object) -> bool:
+        if isinstance(v, bool):
+            return v
+        if isinstance(v, str):
+            return v.lower() in ("1", "true", "yes", "on")
+        return bool(v)
+
     # ── Server ────────────────────────────────────────────────────────────────
     host: str = Field(default="0.0.0.0")
     port: int = Field(default=8000)
