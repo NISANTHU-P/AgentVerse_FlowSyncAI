@@ -20,7 +20,6 @@ from app.agents.base.exceptions import AgentExecutionException, AgentValidationE
 from app.agents.execution.schemas import DocumentationResult
 from app.agents.shared.utils import safe_parse_dict, build_memory_content
 from app.ai.factory import create_llm_service, create_memory_manager
-from app.ai.tools.base_tool import ToolInput
 
 _PROMPT = """\
 You are a technical documentation expert. Generate clear, structured documentation
@@ -95,13 +94,12 @@ class DocumentationAgent(BaseAgent):
         tool_registry = meta.get("_tool_registry")
         if tool_registry and not tasks:
             try:
-                params: dict = {"limit": 50}
-                if context.project_id:
-                    params["project_id"] = context.project_id
-                ti = ToolInput(
+                from app.ai.tools.task_tool import GetTasksInput
+                ti = GetTasksInput(
                     user_id=context.user_id,
                     request_id=context.request_id,
-                    **params,
+                    limit=50,
+                    project_id=context.project_id,
                 )
                 result = await tool_registry.execute("task.get_tasks", ti)
                 if result.success and isinstance(result.data, list):
@@ -111,11 +109,8 @@ class DocumentationAgent(BaseAgent):
 
         if tool_registry and not goals and context.project_id:
             try:
-                ti = ToolInput(
-                    user_id=context.user_id,
-                    request_id=context.request_id,
-                    project_id=context.project_id,
-                )
+                from app.ai.tools.project_tool import GetGoalsInput
+                ti = GetGoalsInput(user_id=context.user_id, request_id=context.request_id, project_id=context.project_id)
                 result = await tool_registry.execute("project.get_goals", ti)
                 if result.success and isinstance(result.data, list):
                     goals = result.data
@@ -178,7 +173,8 @@ class DocumentationAgent(BaseAgent):
         document_id = ""
         if store_document and tool_registry and content:
             try:
-                ti = ToolInput(
+                from app.ai.tools.documentation_tool import StoreDocumentInput
+                ti = StoreDocumentInput(
                     user_id=context.user_id,
                     request_id=context.request_id,
                     content=content,

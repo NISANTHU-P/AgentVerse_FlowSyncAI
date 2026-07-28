@@ -33,6 +33,8 @@ def validate_timezone(tz: str) -> str:
     Validate that the timezone string is a recognized IANA timezone.
     Uses Python's built-in zoneinfo — no external dependency required.
     """
+    if tz == "UTC":
+        return tz
     try:
         zoneinfo.ZoneInfo(tz)
     except (zoneinfo.ZoneInfoNotFoundError, KeyError):

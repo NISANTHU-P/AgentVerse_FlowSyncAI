@@ -66,14 +66,11 @@ _bearer = HTTPBearer(auto_error=False)
 
 async def _get_current_active_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
+    db: AsyncSession = Depends(get_db),
 ) -> User:
     """Late-binding auth dependency — delegates through the module attribute
     so unittest.mock.patch takes effect at request time."""
-    fn = _auth.get_current_active_user
-    result = fn(credentials=credentials)
-    if hasattr(result, "__await__"):
-        return await result
-    return result
+    return await _auth.get_current_active_user(credentials=credentials, db=db)
 
 logger = get_logger(__name__)
 
@@ -203,6 +200,19 @@ async def run_orchestrator(
     orchestrator = _get_orchestrator()
 
     # Build WorkflowContext — the shared envelope for this run
+    intent = _resolve_intent(payload.request)
+
+    # Merge request text into workflow metadata so agents can access it
+    # For chat/general intents, use 'chat' output type so the agent responds conversationally
+    output_type = "chat" if intent == "chat" else "summary"
+    workflow_metadata = {
+        "request": payload.request,
+        "user_goal": payload.request,
+        "output_type": output_type,
+        "tone": "professional",
+        **_sanitize_metadata(payload.metadata),
+    }
+
     wf_context = WorkflowContext(
         user_id=current_user.id,
         project_id=payload.project_id,
@@ -210,19 +220,19 @@ async def run_orchestrator(
         task_id=payload.task_id,
         workflow_name="api_run",
         **({"conversation_id": payload.conversation_id} if payload.conversation_id else {}),
-        metadata=payload.metadata,
+        metadata=workflow_metadata,
     )
 
     orch_request = OrchestrationRequest(
         user_id=current_user.id,
-        intent=payload.request,
+        intent=intent,
         workflow_context=wf_context,
         context_hints={
             "project_id": payload.project_id,
             "goal_id": payload.goal_id,
             "task_id": payload.task_id,
         },
-        metadata=_sanitize_metadata(payload.metadata),
+        metadata=workflow_metadata,
     )
 
     result = await orchestrator.run(orch_request, db=db)
@@ -250,6 +260,32 @@ async def run_orchestrator(
         started_at=result.started_at,
         finished_at=result.finished_at,
     )
+
+
+def _resolve_intent(request: str) -> str:
+    """Map free-text user request to a known orchestrator intent."""
+    text = request.lower().strip()
+    # Greetings and short generic phrases → chat
+    _greetings = {"hi", "hello", "hey", "howdy", "sup", "yo", "hiya", "greetings"}
+    if text in _greetings or (len(text.split()) <= 3 and any(text.startswith(g) for g in _greetings)):
+        return "chat"
+    if any(k in text for k in ("plan", "goal", "objective", "target")):
+        return "plan_goal"
+    if any(k in text for k in ("schedule", "calendar", "time slot", "book")):
+        return "schedule"
+    if any(k in text for k in ("focus", "distract", "concentrate")):
+        return "focus"
+    if any(k in text for k in ("review", "progress", "status", "report")):
+        return "review"
+    if any(k in text for k in ("research", "find", "search", "look up")):
+        return "research"
+    if any(k in text for k in ("notify", "remind", "alert")):
+        return "notify"
+    if any(k in text for k in ("analyse", "analyze", "analytics", "insight", "habit")):
+        return "analyse"
+    if any(k in text for k in ("team", "collaborate", "message", "email", "slack")):
+        return "collaborate"
+    return "chat"
 
 
 # ── POST /ai/agent/{agent_type} ───────────────────────────────────────────────

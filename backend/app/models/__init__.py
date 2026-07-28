@@ -25,6 +25,7 @@ from app.models.productivity_report import ProductivityReport
 from app.models.agent_log import AgentLog
 from app.models.meeting import Meeting
 from app.models.calendar_event import CalendarEvent
+from app.models.revoked_token import RevokedToken
 
 __all__ = [
     "Base",
@@ -43,4 +44,5 @@ __all__ = [
     "AgentLog",
     "Meeting",
     "CalendarEvent",
+    "RevokedToken",
 ]

@@ -22,7 +22,6 @@ from app.agents.base import (
 from app.agents.base.exceptions import AgentExecutionException, AgentValidationException
 from app.agents.shared.utils import safe_parse_dict, build_memory_content
 from app.ai.factory import create_llm_service, create_memory_manager
-from app.ai.tools.base_tool import ToolInput
 
 _PROMPT = """\
 You are a behavioral analytics expert. Analyze the following work session
@@ -90,11 +89,8 @@ class HabitBehaviorAgent(BaseAgent):
         tool_registry = meta.get("_tool_registry")
         if tool_registry and not sessions:
             try:
-                ti = ToolInput(
-                    user_id=context.user_id,
-                    request_id=context.request_id,
-                    limit=50,
-                )
+                from app.ai.tools.analytics_tool import GetWorkSessionsInput
+                ti = GetWorkSessionsInput(user_id=context.user_id, request_id=context.request_id, limit=50)
                 result = await tool_registry.execute("analytics.get_work_sessions", ti)
                 if result.success and isinstance(result.data, list):
                     sessions = result.data
@@ -103,11 +99,8 @@ class HabitBehaviorAgent(BaseAgent):
 
         if tool_registry and not tasks:
             try:
-                ti = ToolInput(
-                    user_id=context.user_id,
-                    request_id=context.request_id,
-                    limit=50,
-                )
+                from app.ai.tools.task_tool import GetTasksInput
+                ti = GetTasksInput(user_id=context.user_id, request_id=context.request_id, limit=50)
                 result = await tool_registry.execute("task.get_tasks", ti)
                 if result.success and isinstance(result.data, list):
                     tasks = result.data

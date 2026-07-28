@@ -20,7 +20,6 @@ from app.agents.base.exceptions import AgentExecutionException, AgentValidationE
 from app.agents.execution.schemas import ConflictItem, TimeSlot, CalendarAnalysisResult
 from app.agents.shared.utils import safe_parse_list, safe_parse_dict, build_memory_content
 from app.ai.factory import create_llm_service, create_memory_manager
-from app.ai.tools.base_tool import ToolInput
 
 _PROMPT = """\
 You are a calendar integration expert. Analyze the following schedule blocks
@@ -100,13 +99,11 @@ class CalendarIntegrationAgent(BaseAgent):
         tool_registry = meta.get("_tool_registry")
         if tool_registry and not schedules:
             try:
-                params: dict = {}
-                if context.project_id:
-                    params["project_id"] = context.project_id
-                ti = ToolInput(
+                from app.ai.tools.calendar_tool import GetSchedulesInput
+                ti = GetSchedulesInput(
                     user_id=context.user_id,
                     request_id=context.request_id,
-                    **params,
+                    project_id=context.project_id,
                 )
                 result = await tool_registry.execute("calendar.get_schedules", ti)
                 if result.success and isinstance(result.data, list):
@@ -117,8 +114,9 @@ class CalendarIntegrationAgent(BaseAgent):
         if tool_registry and not calendar_events:
             try:
                 from datetime import date, timedelta
+                from app.ai.tools.calendar_tool import GetCalendarEventsInput
                 today = date.today()
-                ti = ToolInput(
+                ti = GetCalendarEventsInput(
                     user_id=context.user_id,
                     request_id=context.request_id,
                     start_date=today.isoformat(),

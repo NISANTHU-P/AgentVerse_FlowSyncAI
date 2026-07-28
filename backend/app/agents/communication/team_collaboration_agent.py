@@ -20,7 +20,6 @@ from app.agents.base.exceptions import AgentExecutionException, AgentValidationE
 from app.agents.communication.schemas import BlockerItem, CollaborationUpdate
 from app.agents.shared.utils import safe_parse_dict, safe_parse_list, build_memory_content
 from app.ai.factory import create_llm_service, create_memory_manager
-from app.ai.tools.base_tool import ToolInput
 
 _PROMPT = """\
 You are a team collaboration expert. Analyze the following project data and
@@ -101,12 +100,8 @@ class TeamCollaborationAgent(BaseAgent):
         tool_registry = meta.get("_tool_registry")
         if tool_registry and not tasks and context.project_id:
             try:
-                ti = ToolInput(
-                    user_id=context.user_id,
-                    request_id=context.request_id,
-                    project_id=context.project_id,
-                    limit=50,
-                )
+                from app.ai.tools.task_tool import GetTasksInput
+                ti = GetTasksInput(user_id=context.user_id, request_id=context.request_id, project_id=context.project_id, limit=50)
                 result = await tool_registry.execute("task.get_tasks", ti)
                 if result.success and isinstance(result.data, list):
                     tasks = result.data
@@ -115,11 +110,9 @@ class TeamCollaborationAgent(BaseAgent):
 
         if tool_registry and not goals and context.project_id:
             try:
-                ti = ToolInput(
-                    user_id=context.user_id,
-                    request_id=context.request_id,
-                    project_id=context.project_id,
-                )
+                from app.ai.tools.project_tool import GetGoalsTool
+                from app.ai.tools.project_tool import GetGoalsInput
+                ti = GetGoalsInput(user_id=context.user_id, request_id=context.request_id, project_id=context.project_id)
                 result = await tool_registry.execute("project.get_goals", ti)
                 if result.success and isinstance(result.data, list):
                     goals = result.data

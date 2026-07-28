@@ -70,6 +70,13 @@ _TYPE_INSTRUCTIONS = {
         "Rewrite the provided message to match the requested tone while preserving "
         "all key information."
     ),
+    "chat": (
+        "Respond naturally and helpfully to the user's message as an AI productivity assistant. "
+        "If the user says hello or greets you, respond with a warm, friendly greeting and briefly "
+        "introduce yourself as FlowSync AI — a multi-agent productivity assistant. "
+        "Mention what you can help with (planning goals, scheduling tasks, reviewing progress, etc.). "
+        "Keep your response concise and conversational."
+    ),
 }
 
 

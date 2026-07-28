@@ -22,7 +22,7 @@ from __future__ import annotations
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.config.ai_settings import get_ai_settings
-from app.ai.llm.gemini_client import GeminiClient
+from app.ai.llm.groq_client import GroqClient as GeminiClient
 from app.ai.llm.llm_service import LLMService
 from app.ai.llm.prompt_manager import PromptManager
 from app.ai.llm.prompt_loader import PromptLoader

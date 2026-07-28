@@ -20,7 +20,6 @@ from app.agents.base.exceptions import AgentExecutionException, AgentValidationE
 from app.agents.intelligence.schemas import Bottleneck, BottleneckDetectionResult
 from app.agents.shared.utils import safe_parse_list, build_memory_content
 from app.ai.factory import create_llm_service, create_memory_manager
-from app.ai.tools.base_tool import ToolInput
 
 _PROMPT = """\
 You are a project bottleneck detection expert. Analyze the following task
@@ -95,7 +94,8 @@ class BottleneckDetectionAgent(BaseAgent):
         tool_registry = meta.get("_tool_registry")
         if tool_registry and not tasks and context.project_id:
             try:
-                ti = ToolInput(
+                from app.ai.tools.task_tool import GetTasksInput
+                ti = GetTasksInput(
                     user_id=context.user_id,
                     request_id=context.request_id,
                     project_id=context.project_id,

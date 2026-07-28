@@ -21,10 +21,8 @@ import re
 import time
 from typing import Any, AsyncIterator
 
-from google.generativeai import GenerationConfig
-
 from app.ai.config.ai_settings import AISettings, get_ai_settings
-from app.ai.llm.gemini_client import GeminiClient
+from app.ai.llm.groq_client import GroqClient as GeminiClient  # drop-in swap
 from app.ai.llm.prompt_manager import PromptManager, RenderedPrompt
 from app.ai.llm.token_counter import TokenCounter, TokenUsage
 from app.core.logging import get_logger
@@ -94,7 +92,7 @@ class LLMService:
         settings: AISettings | None = None,
     ) -> None:
         self._settings = settings or get_ai_settings()
-        self._client = client or GeminiClient.get_instance()
+        self._client = client or GeminiClient.get_instance()  # now GroqClient
         self._prompt_manager = prompt_manager or PromptManager()
         self._token_counter = token_counter or TokenCounter(self._settings)
 

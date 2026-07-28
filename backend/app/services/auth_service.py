@@ -59,11 +59,9 @@ class AuthService:
           5. Return AuthResponse (tokens + user profile)
         """
         if await self._repo.email_exists(payload.email):
-            # Do not reveal whether the email is registered.
-            # Identical message and status code for both paths prevents enumeration.
             logger.info("Duplicate registration attempt suppressed.")
             raise ConflictException(
-                "If this email is not yet registered, your account has been created."
+                "Email address is already registered."
             )
 
         hashed = hash_password(payload.password)

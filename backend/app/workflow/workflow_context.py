@@ -189,6 +189,7 @@ class WorkflowContext(BaseModel):
             conversation_id=self.conversation_id,
             request_id=self.request_id,
             metadata={
+                **self.metadata,
                 "workflow_id": self.workflow_id,
                 "workflow_name": self.workflow_name,
                 "_tool_registry": self.tool_registry,

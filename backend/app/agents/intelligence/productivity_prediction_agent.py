@@ -89,11 +89,8 @@ class ProductivityPredictionAgent(BaseAgent):
         tool_registry = meta.get("_tool_registry")
         if tool_registry and not sessions:
             try:
-                ti = ToolInput(
-                    user_id=context.user_id,
-                    request_id=context.request_id,
-                    limit=20,
-                )
+                from app.ai.tools.analytics_tool import GetWorkSessionsInput
+                ti = GetWorkSessionsInput(user_id=context.user_id, request_id=context.request_id, limit=20)
                 result = await tool_registry.execute("analytics.get_work_sessions", ti)
                 if result.success and result.data:
                     sessions = result.data if isinstance(result.data, list) else []
@@ -102,11 +99,8 @@ class ProductivityPredictionAgent(BaseAgent):
 
         if tool_registry and not tasks:
             try:
-                ti = ToolInput(
-                    user_id=context.user_id,
-                    request_id=context.request_id,
-                    limit=30,
-                )
+                from app.ai.tools.task_tool import GetTasksInput
+                ti = GetTasksInput(user_id=context.user_id, request_id=context.request_id, limit=30)
                 result = await tool_registry.execute("task.get_tasks", ti)
                 if result.success and result.data:
                     tasks = result.data if isinstance(result.data, list) else []

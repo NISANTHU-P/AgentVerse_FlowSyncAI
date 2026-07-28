@@ -32,7 +32,7 @@ from __future__ import annotations
 from typing import Any, Callable, Awaitable
 
 from langgraph.graph import StateGraph, END
-from langgraph.graph.graph import CompiledGraph
+from langgraph.graph.state import CompiledStateGraph as CompiledGraph
 
 from app.core.logging import get_logger
 

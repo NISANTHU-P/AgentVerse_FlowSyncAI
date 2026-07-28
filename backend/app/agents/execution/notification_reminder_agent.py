@@ -20,7 +20,6 @@ from app.agents.base.exceptions import AgentExecutionException, AgentValidationE
 from app.agents.execution.schemas import NotificationItem, NotificationBatch
 from app.agents.shared.utils import safe_parse_list, build_memory_content
 from app.ai.factory import create_llm_service, create_memory_manager
-from app.ai.tools.base_tool import ToolInput
 
 _PROMPT = """\
 You are a smart notification system. Generate targeted, actionable notifications
@@ -90,13 +89,12 @@ class NotificationReminderAgent(BaseAgent):
         tool_registry = meta.get("_tool_registry")
         if tool_registry and not tasks:
             try:
-                params: dict = {"limit": 50}
-                if context.project_id:
-                    params["project_id"] = context.project_id
-                ti = ToolInput(
+                from app.ai.tools.task_tool import GetTasksInput
+                ti = GetTasksInput(
                     user_id=context.user_id,
                     request_id=context.request_id,
-                    **params,
+                    limit=50,
+                    project_id=context.project_id,
                 )
                 result = await tool_registry.execute("task.get_tasks", ti)
                 if result.success and isinstance(result.data, list):
@@ -185,7 +183,8 @@ class NotificationReminderAgent(BaseAgent):
         if send_notifications and tool_registry:
             for notif in notifications:
                 try:
-                    ti = ToolInput(
+                    from app.ai.tools.notification_tool import SendNotificationInput
+                    ti = SendNotificationInput(
                         user_id=context.user_id,
                         request_id=context.request_id,
                         title=notif.title,

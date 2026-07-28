@@ -39,7 +39,7 @@ import threading
 from dataclasses import dataclass, field
 from typing import Callable
 
-from langgraph.graph.graph import CompiledGraph
+from langgraph.graph.state import CompiledStateGraph as CompiledGraph
 
 from app.workflow.graph.graph_builder import WorkflowGraphBuilder
 from app.workflow.workflow_exceptions import (

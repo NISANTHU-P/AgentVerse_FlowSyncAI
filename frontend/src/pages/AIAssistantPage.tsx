@@ -269,19 +269,65 @@ function buildResponseContent(response: AIRunResponse): string {
   // Collect meaningful outputs from agents
   for (const [agentName, output] of Object.entries(response.outputs)) {
     if (output && typeof output === 'object') {
-      const message = (output as Record<string, unknown>).message
-      const data = (output as Record<string, unknown>).data
-      const analysis = (output as Record<string, unknown>).analysis
-      const recommendations = (output as Record<string, unknown>).recommendations
+      const obj = output as Record<string, unknown>
+      
+      const message = obj.message
+      const body = obj.body
+      const updateText = obj.update_text
+      const analysis = obj.analysis
+      const recommendations = obj.recommendations
+      const reasoning = obj.reasoning
+      const objective = obj.objective
+      const scope = obj.scope
+      const tasks = obj.tasks
+      const blocks = obj.blocks
+      const criticalPath = obj.critical_path_tasks
 
-      if (message && typeof message === 'string') {
-        parts.push(`**${formatAgentName(agentName)}**: ${message}`)
+      const title = formatAgentName(agentName)
+      parts.push(`### 🤖 ${title}`)
+
+      const displayMessage = message || body || updateText || reasoning
+      if (displayMessage && typeof displayMessage === 'string') {
+        parts.push(displayMessage)
       }
+
+      if (objective && typeof objective === 'string') {
+        parts.push(`**Objective**: ${objective}`)
+      }
+      if (scope && typeof scope === 'string') {
+        parts.push(`**Scope**: ${scope}`)
+      }
+
       if (analysis && typeof analysis === 'string') {
-        parts.push(`\n${analysis}`)
+        parts.push(analysis)
       }
+
+      if (tasks && Array.isArray(tasks)) {
+        const taskLines = tasks.map((t: any) => {
+          if (typeof t === 'object' && t !== null) {
+            return `- **${t.title || 'Task'}**: ${t.description || ''} *(${t.estimated_hours || 0} hrs, Priority: ${t.priority || 'medium'})*`
+          }
+          return `- ${t}`
+        }).join('\n')
+        parts.push(`**Tasks Decomposed:**\n${taskLines}`)
+      }
+
+      if (blocks && Array.isArray(blocks)) {
+        const blockLines = blocks.map((b: any) => {
+          if (typeof b === 'object' && b !== null) {
+            return `- **${b.task_title || 'Task'}**: ${b.date} (${b.scheduled_start} - ${b.scheduled_end}) [Type: ${b.session_type || 'focus'}]`
+          }
+          return `- ${b}`
+        }).join('\n')
+        parts.push(`**Schedule Blocks:**\n${blockLines}`)
+      }
+
+      if (criticalPath && Array.isArray(criticalPath)) {
+        parts.push(`**Critical Path Tasks:** ${criticalPath.join(', ')}`)
+      }
+
       if (recommendations && Array.isArray(recommendations)) {
-        parts.push(`\n**Recommendations:**\n${recommendations.map((r: unknown) => `- ${r}`).join('\n')}`)
+        parts.push(`**Recommendations:**\n${recommendations.map((r: unknown) => `- ${r}`).join('\n')}`)
       }
     }
   }

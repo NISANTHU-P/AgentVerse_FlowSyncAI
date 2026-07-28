@@ -22,7 +22,6 @@ from app.agents.base.exceptions import AgentExecutionException, AgentValidationE
 from app.agents.execution.schemas import TaskProgressItem, ProgressMonitoringSummary
 from app.agents.shared.utils import safe_parse_list, build_memory_content
 from app.ai.factory import create_llm_service, create_memory_manager
-from app.ai.tools.base_tool import ToolInput
 
 _PROMPT = """\
 You are a project progress monitoring expert. Analyze the following task data
@@ -88,13 +87,12 @@ class ProgressMonitoringAgent(BaseAgent):
         tool_registry = meta.get("_tool_registry")
         if tool_registry and not tasks:
             try:
-                params: dict = {"limit": 50}
-                if context.project_id:
-                    params["project_id"] = context.project_id
-                ti = ToolInput(
+                from app.ai.tools.task_tool import GetTasksInput
+                ti = GetTasksInput(
                     user_id=context.user_id,
                     request_id=context.request_id,
-                    **params,
+                    limit=50,
+                    project_id=context.project_id,
                 )
                 result = await tool_registry.execute("task.get_tasks", ti)
                 if result.success and isinstance(result.data, list):
@@ -104,7 +102,8 @@ class ProgressMonitoringAgent(BaseAgent):
 
         if tool_registry and not progress_logs and context.task_id:
             try:
-                ti = ToolInput(
+                from app.ai.tools.analytics_tool import GetProgressLogsInput
+                ti = GetProgressLogsInput(
                     user_id=context.user_id,
                     request_id=context.request_id,
                     task_id=context.task_id,

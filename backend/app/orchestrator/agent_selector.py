@@ -106,6 +106,9 @@ _INTENT_AGENT_MAP: dict[str, list[AgentType]] = {
         AgentType.TEAM_COLLABORATION,
         AgentType.COMMUNICATION,
     ],
+    "chat": [
+        AgentType.COMMUNICATION,
+    ],
     "full_pipeline": [
         AgentType.GOAL_UNDERSTANDING,
         AgentType.TASK_DECOMPOSITION,

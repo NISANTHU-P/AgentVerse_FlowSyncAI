@@ -89,12 +89,6 @@ class AISettings(BaseSettings):
             return False
         return v
 
-    @field_validator("gemini_model", "gemini_flash_model")
-    @classmethod
-    def validate_model_name(cls, v: str) -> str:
-        if not v.startswith("gemini"):
-            raise ValueError(f"Model name must start with 'gemini', got: {v!r}")
-        return v
 
     @cached_property
     def safety_settings(self) -> list[dict]:
