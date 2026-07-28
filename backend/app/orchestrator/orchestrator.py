@@ -783,12 +783,46 @@ class Orchestrator:
     def _emit(self, event: OrchestratorEvent) -> None:
         """
         Emit an orchestrator event.
-        Currently logs at DEBUG. Future: forward to async event bus.
+        Currently logs at DEBUG and forwards to WebSocket.
         """
         logger.debug(
             "Orchestrator event | type=%s | orchestration=%s",
             event.event_type.value, event.orchestration_id,
         )
+        try:
+            from app.routers.ws_router import manager
+            import asyncio
+            import json
+            
+            # Use conversation_id as client_id if available, otherwise broadcast globally for now
+            # Wait, the event doesn't have conversation_id directly, but the orchestration_id or user_id could be used.
+            # We'll broadcast globally to the user_id or to a generic 'agent-logs' channel.
+            # Let's send the event as JSON
+            event_dict = {
+                "type": event.event_type.value,
+                "orchestration_id": event.orchestration_id,
+                "user_id": event.user_id,
+            }
+            # Add specific fields based on event type
+            if hasattr(event, "agent_name"):
+                event_dict["agent_name"] = event.agent_name
+            if hasattr(event, "status"):
+                event_dict["status"] = event.status
+            if hasattr(event, "reasoning"):
+                event_dict["reasoning"] = event.reasoning
+            if hasattr(event, "result_data"):
+                event_dict["data"] = event.result_data
+
+            msg = json.dumps(event_dict)
+            
+            # Determine client_id (using user_id)
+            client_id = event.user_id
+            
+            # Fire and forget the broadcast
+            loop = asyncio.get_running_loop()
+            loop.create_task(manager.send_personal_message(msg, client_id))
+        except Exception as e:
+            logger.error(f"WebSocket emit failed: {e}")
 
     def __repr__(self) -> str:
         return (

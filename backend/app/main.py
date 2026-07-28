@@ -113,6 +113,7 @@ def create_app() -> FastAPI:
     from app.routers.notification_router import router as notification_router
     from app.routers.progress_router import router as progress_router
     from app.routers.ai_router import router as ai_router
+    from app.routers.ws_router import router as ws_router
 
     app.include_router(auth_router, prefix=API_V1_PREFIX)
     app.include_router(user_router, prefix=API_V1_PREFIX)
@@ -126,6 +127,7 @@ def create_app() -> FastAPI:
     app.include_router(notification_router, prefix=API_V1_PREFIX)
     app.include_router(progress_router, prefix=API_V1_PREFIX)
     app.include_router(ai_router, prefix=API_V1_PREFIX)
+    app.include_router(ws_router, prefix=API_V1_PREFIX)
 
     return app
 
