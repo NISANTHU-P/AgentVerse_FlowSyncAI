@@ -1,6 +1,6 @@
 import asyncio
 from db.database import engine, Base
-from db.models import User, ChatHistory, Project
+from db.models import User, ChatHistory, Project, TaskDelay
 from sqlalchemy import text
 
 async def reset_db():

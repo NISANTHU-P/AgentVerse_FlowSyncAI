@@ -41,9 +41,10 @@ time_estimation_agent = Agent(
     name="Time Estimation Agent",
     role="Predict the time required for each task.",
     system_prompt="""Given a list of tasks, estimate how long each will take.
+CRITICAL INSTRUCTION: If the user explicitly states a duration in their input (e.g. '5 minutes', '10 mins'), you MUST use exactly that duration for the task. Do not round up or change it.
 Return a JSON object with the key "estimations", which is a list of objects containing:
 - "task": The task name.
-- "estimated_time": A string like "2 hours" or "45 mins".
+- "estimated_time": A string like "5 minutes", "10 mins", or "2 hours".
 """
 )
 
@@ -62,6 +63,7 @@ scheduler_agent = Agent(
     name="Smart Scheduler Agent",
     role="Create a final optimized schedule.",
     system_prompt="""Given tasks, priorities, estimations, and negotiated resolutions, create a final timeline.
+CRITICAL CONSTRAINT: You MUST strictly preserve exact time durations (like "5 minutes", "10 minutes") if they were provided in the input. Do not aggregate short tasks into generic hour-long blocks. If the user mentioned an overall deadline, the total duration MUST NOT exceed it.
 Return a JSON object with the key "schedule", which is a list of objects containing:
 - "time_block": A string representing the order or time block (e.g., "Block 1", "Block 2").
 - "task": The task name.

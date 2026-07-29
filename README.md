@@ -8,9 +8,10 @@ A full-stack AI-powered productivity platform built with **FastAPI + React**, wh
 
 | Layer | Technology |
 |---|---|
-| Backend | FastAPI, Python, SQLAlchemy (async), Alembic |
-| Frontend | React 19, TypeScript, Vite, TailwindCSS |
-| Database | PostgreSQL (asyncpg) |
+| Backend | FastAPI, Python (3.12+), Uvicorn, WebSockets |
+| Frontend | React 19, TypeScript, Vite, TailwindCSS (v4), React Router DOM, Lucide React, React Markdown |
+| Database / ORM | PostgreSQL (asyncpg), SQLAlchemy (async), Alembic |
+| Auth & Config | JSON Web Tokens (python-jose), bcrypt (passlib), python-dotenv, pydantic-settings |
 | LLM | Groq API — `llama-3.3-70b-versatile` / `llama-3.1-8b-instant` |
 | Vector Memory | ChromaDB |
 | AI Framework | LangGraph, LangChain |

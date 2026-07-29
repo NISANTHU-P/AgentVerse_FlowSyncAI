@@ -2,7 +2,7 @@ import json
 from groq import AsyncGroq
 from core.config import settings
 
-client = AsyncGroq(api_key=settings.GOOGLE_API_KEY)
+client = AsyncGroq(api_key=settings.GROQ_API_KEY)
 
 class Agent:
     def __init__(self, name: str, role: str, system_prompt: str):
@@ -22,7 +22,7 @@ class Agent:
 
         try:
             response = await client.chat.completions.create(
-                model=settings.GEMINI_MODEL,
+                model=settings.GROQ_MODEL,
                 messages=messages,
                 temperature=0.2, # Low temperature for more deterministic/logical agent outputs
                 response_format={"type": "json_object"}

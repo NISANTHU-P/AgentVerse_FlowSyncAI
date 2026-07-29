@@ -2,7 +2,7 @@ from groq import AsyncGroq
 from core.config import settings
 from .memory import memory_store
 
-client = AsyncGroq(api_key=settings.GOOGLE_API_KEY)
+client = AsyncGroq(api_key=settings.GROQ_API_KEY)
 
 async def generate_chat_response_stream(user_id: str, message: str):
     # Retrieve context from ChromaDB
@@ -19,7 +19,7 @@ async def generate_chat_response_stream(user_id: str, message: str):
     ]
     
     stream = await client.chat.completions.create(
-        model=settings.GEMINI_MODEL,
+        model=settings.GROQ_MODEL,
         messages=messages,
         temperature=0.7,
         max_tokens=1024,

@@ -4,7 +4,10 @@ from core.config import settings
 
 class MemoryStore:
     def __init__(self):
-        self.client = chromadb.PersistentClient(path=settings.CHROMA_DB_PATH)
+        self.client = chromadb.PersistentClient(
+            path=settings.CHROMA_DB_PATH,
+            settings=Settings(anonymized_telemetry=False)
+        )
         self.collection = self.client.get_or_create_collection(name=settings.CHROMA_COLLECTION_NAME)
         
     def add_documents(self, documents: list[str], metadatas: list[dict], ids: list[str]):
